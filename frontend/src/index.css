@@ -626,11 +626,12 @@ body { background: var(--color-surface); color: var(--color-ink); font-family: v
 .welcome-footer a:hover { text-decoration: underline; text-underline-offset: 2px; }
 
 @media (max-width: 900px) {
-  .welcome-hero { min-height: 320px; grid-template-columns: minmax(0, .9fr) minmax(330px, 1.1fr); gap: 24px; padding: 22px 0; }
+  .welcome-hero { min-height: 0; grid-template-columns: 1fr; gap: 18px; padding: 18px 0; }
+  .welcome-hero-copy { max-width: 640px; }
   .welcome-hero h1 { font-size: clamp(38px, 4.5vw, 50px); }
-  .welcome-visual { min-height: 310px; }
+  .welcome-visual { min-height: 300px; }
   .welcome-preview-card { width: 88%; padding: 16px; }
-  .welcome-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .welcome-features { display: none; }
 }
 
 @media (max-width: 680px) {
