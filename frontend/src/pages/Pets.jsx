@@ -13,11 +13,10 @@ import {
   Notice,
 } from '../components/ui'
 import { ageText } from '../lib/format'
+import { PET_BREEDS, PET_SPECIES } from '../data/petOptions'
 import { Link } from '../router'
 import { useAuth } from '../store/AuthContext'
 import { useScoped } from '../store/useScoped'
-
-const SPECIES = ['Dog', 'Cat', 'Rabbit', 'Bird', 'Other']
 
 export default function Pets() {
   const c = useScoped()
@@ -117,7 +116,7 @@ export default function Pets() {
         />
 
         <div className="flex gap-1.5">
-          {['All', 'Dog', 'Cat', 'Rabbit'].map((s) => (
+          {['All', ...PET_SPECIES].map((s) => (
             <button
               key={s}
               onClick={() => setSpecies(s)}
@@ -210,7 +209,7 @@ export default function Pets() {
             <div className="grid grid-cols-2 gap-3">
               <Field label="Species">
                 <Select value={form.species} onChange={set('species')}>
-                  {SPECIES.map((s) => (
+                  {PET_SPECIES.map((s) => (
                     <option key={s}>{s}</option>
                   ))}
                 </Select>
@@ -224,8 +223,18 @@ export default function Pets() {
               </Field>
             </div>
 
-            <Field label="Breed">
-              <Input value={form.breed} onChange={set('breed')} />
+            <Field label="Breed (optional)">
+              <Input
+                value={form.breed}
+                onChange={set('breed')}
+                placeholder="e.g. Persian, Labrador, or mixed breed"
+                list="pet-breed-options"
+              />
+              <datalist id="pet-breed-options">
+                {(PET_BREEDS[form.species] || []).map((breed) => (
+                  <option key={breed} value={breed} />
+                ))}
+              </datalist>
             </Field>
 
             <div className="grid grid-cols-2 gap-3">

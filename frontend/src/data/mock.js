@@ -21,12 +21,6 @@ const pets = [
   { id: 'p8', ownerId: 'o2', name: 'Daisy', species: 'Dog', breed: 'Golden Retriever', gender: 'Female', dob: iso(-365 * 8), weight: 30 },
 ]
 
-const doctors = [
-  { id: 'd1', name: 'Dr. Ayesha Khan', specialization: 'General Practice', hours: 'Mon-Sat, 09:00-17:00' },
-  { id: 'd2', name: 'Dr. Omar Siddiqui', specialization: 'Surgery', hours: 'Mon-Fri, 09:00-17:00' },
-  { id: 'd3', name: 'Dr. Sara Malik', specialization: 'Dermatology', hours: 'Tue-Sat, 10:00-16:00' },
-]
-
 const appointments = [
   { id: 'a1', petId: 'p1', doctorId: 'd1', date: iso(0), time: '09:00', status: 'Confirmed', reason: 'Annual check-up' },
   { id: 'a2', petId: 'p3', doctorId: 'd2', date: iso(0), time: '10:30', status: 'Confirmed', reason: 'Limping on rear leg' },
@@ -105,7 +99,7 @@ export const monthlyRevenue = [
   { month: 'Dec', amount: 96000 },
 ]
 
-export const seed = { owners, pets, doctors, appointments, records, invoices, vaccinations }
+export const seed = { owners, pets, appointments, records, invoices, vaccinations }
 
 export const DEMO_USERS = {
   admin: { name: 'Clinic Admin', role: 'admin' },

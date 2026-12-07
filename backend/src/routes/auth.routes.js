@@ -124,14 +124,15 @@ router.post("/login", async (req, res) => {
   }
 });
 
-// REGISTER PET OWNER
+// REGISTER PET OWNER OR PHYSICIAN
 router.post("/register", async (req, res) => {
   const {
     full_name,
     email,
     password,
     phone,
-    address
+    address,
+    account_type = "owner"
   } = req.body;
 
   if (!full_name || !email || !password) {
@@ -145,6 +146,13 @@ router.post("/register", async (req, res) => {
     return res.status(400).json({
       success: false,
       message: "Password must be at least 8 characters"
+    });
+  }
+
+  if (!["owner", "physician"].includes(account_type)) {
+    return res.status(400).json({
+      success: false,
+      message: "Account type must be owner or physician"
     });
   }
 
@@ -168,28 +176,43 @@ router.post("/register", async (req, res) => {
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
+    const dbRole = account_type === "physician" ? "veterinarian" : "pet_owner";
 
     const userResult = await client.query(
       `INSERT INTO users
-       (full_name, email, password_hash, phone, role)
-       VALUES ($1, $2, $3, $4, 'pet_owner')
+       (full_name, email, password_hash, phone, role, is_active)
+       VALUES ($1, $2, $3, $4, $5, TRUE)
        RETURNING id, full_name, email, phone, role`,
       [
         full_name.trim(),
         email.trim().toLowerCase(),
         passwordHash,
-        phone || null
+        phone || null,
+        dbRole
       ]
     );
 
     const user = userResult.rows[0];
+    let ownerId = null;
+    let staffProfile = null;
 
-    const ownerResult = await client.query(
-      `INSERT INTO owners (user_id, address)
-       VALUES ($1, $2)
-       RETURNING id`,
-      [user.id, address || null]
-    );
+    if (account_type === "physician") {
+      const profileResult = await client.query(
+        `INSERT INTO staff_profiles (user_id, specialization)
+         VALUES ($1, 'General Practice')
+         RETURNING *`,
+        [user.id]
+      );
+      staffProfile = profileResult.rows[0];
+    } else {
+      const ownerResult = await client.query(
+        `INSERT INTO owners (user_id, address)
+         VALUES ($1, $2)
+         RETURNING id`,
+        [user.id, address || null]
+      );
+      ownerId = ownerResult.rows[0].id;
+    }
 
     await client.query("COMMIT");
 
@@ -204,10 +227,11 @@ router.post("/register", async (req, res) => {
         name: user.full_name,
         email: user.email,
         phone: user.phone,
-        role: "owner",
-        dbRole: "pet_owner",
-        ownerId: ownerResult.rows[0].id,
-        doctorId: null
+        role: account_type === "physician" ? "doctor" : "owner",
+        dbRole,
+        ownerId,
+        doctorId: account_type === "physician" ? user.id : null,
+        staffProfile
       }
     });
 
@@ -215,6 +239,13 @@ router.post("/register", async (req, res) => {
     await client.query("ROLLBACK");
 
     console.error("Registration error:", error.message);
+
+    if (error.code === "23505") {
+      return res.status(409).json({
+        success: false,
+        message: "Email is already registered"
+      });
+    }
 
     res.status(500).json({
       success: false,

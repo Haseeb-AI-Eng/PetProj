@@ -27,6 +27,7 @@ router.get(
         WHERE
           u.role = 'veterinarian'
           AND u.is_active = TRUE
+          AND COALESCE(sp.specialization, 'General Practice') = 'General Practice'
         ORDER BY u.full_name ASC
       `);
 

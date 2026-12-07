@@ -1,56 +1,143 @@
 import Icon from '../components/Icon'
-import Logo, { LogoMark } from '../components/Logo'
 import { Link } from '../router'
 
 const features = [
-  { icon: 'paw', title: 'Pet records', text: 'Every pet profile, treatment and prescription in one place.' },
-  { icon: 'calendar', title: 'Easy appointments', text: 'Book a free slot with your doctor, with no double-booking.' },
-  { icon: 'syringe', title: 'Vaccination reminders', text: 'Never miss a due date for your pet.' },
-  { icon: 'sparkles', title: 'AI clinical support', text: 'Helps veterinarians review symptoms and treatment options.' },
+  {
+    icon: 'paw',
+    title: 'Complete pet profiles',
+    text: 'Keep species, breed, health details and visit history together.',
+  },
+  {
+    icon: 'calendar',
+    title: 'Appointments made simple',
+    text: 'Choose a physician, a time that works and the pet who needs care.',
+  },
+  {
+    icon: 'syringe',
+    title: 'Care reminders',
+    text: 'Keep vaccinations and important follow-ups on your radar.',
+  },
+  {
+    icon: 'stethoscope',
+    title: 'Veterinary support',
+    text: "Keep your physician connected to your pet's health journey.",
+  },
 ]
-
-const btnPrimary = 'inline-flex items-center justify-center rounded-lg bg-brand-600 px-6 py-3 text-sm font-semibold text-white hover:bg-brand-700'
-const btnSecondary = 'inline-flex items-center justify-center rounded-lg border border-line bg-white px-6 py-3 text-sm font-semibold text-ink hover:bg-surface'
 
 export default function Welcome() {
   return (
-    <div className="min-h-full bg-white">
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
-        <Logo />
-        <nav className="flex items-center gap-2">
-          <Link to="/login" className="rounded-lg px-4 py-2 text-sm font-medium text-muted hover:bg-surface hover:text-ink">Sign in</Link>
-          <Link to="/register" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Register</Link>
-        </nav>
+    <div className="welcome-page">
+      <header className="welcome-header">
+        <div className="welcome-header-inner">
+          <Link to="/" className="welcome-brand">
+            <span className="welcome-brand-mark"><Icon name="paw" /></span>
+            <span>PawCare AI</span>
+          </Link>
+
+          <nav className="welcome-nav" aria-label="Account">
+            <Link to="/login" className="welcome-signin">Sign in</Link>
+            <Link to="/register" className="welcome-register">Create an account</Link>
+          </nav>
+        </div>
       </header>
 
-      <section className="mx-auto max-w-6xl px-6 pb-16 pt-12 sm:pt-20">
-        <div className="mx-auto max-w-2xl text-center">
-          <div className="mb-6 flex justify-center"><LogoMark className="h-20 w-20" /></div>
-          <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">Care for every pet, all in one place.</h1>
-          <p className="mx-auto mt-5 max-w-xl text-lg text-muted">
-            Book appointments, keep medical records, track vaccinations and manage billing with PetCare Clinic.
-          </p>
-          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link to="/register" className={btnPrimary}>Create an account</Link>
-            <Link to="/login" className={btnSecondary}>Sign in</Link>
-          </div>
-          <p className="mt-4 text-sm text-muted">Pet owners can register here. Clinic staff accounts are created by the administrator.</p>
-        </div>
+      <main>
+        <section className="welcome-hero">
+          <div className="welcome-hero-copy">
+            <p className="welcome-kicker">
+              <span className="welcome-kicker-dot" />
+              Thoughtful care for every animal
+            </p>
+            <h1>Better care for<br />every companion.</h1>
+            <p className="welcome-intro">
+              Your pet&apos;s health journey, organized in one calm and
+              dependable place. Connect care, appointments and records with
+              your veterinary team.
+            </p>
 
-        <div className="mt-16 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {features.map((f) => (
-            <div key={f.title} className="rounded-xl border border-line bg-surface p-5">
-              <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-brand-100 text-brand-700">
-                <Icon name={f.icon} />
-              </div>
-              <h2 className="font-semibold">{f.title}</h2>
-              <p className="mt-1 text-sm text-muted">{f.text}</p>
+            <div className="welcome-hero-actions">
+              <Link to="/register" className="welcome-primary-action">
+                Get started
+                <Icon name="arrowLeft" className="welcome-action-arrow" />
+              </Link>
+              <Link to="/login" className="welcome-secondary-action">
+                I already have an account
+              </Link>
             </div>
-          ))}
-        </div>
-      </section>
 
-      <footer className="border-t border-line py-6 text-center text-sm text-muted">PetCare Clinic Management System</footer>
+            <div className="welcome-trust-note">
+              <span className="welcome-trust-icon"><Icon name="check" /></span>
+              <span>For pet owners and veterinary professionals</span>
+            </div>
+          </div>
+
+          <div className="welcome-visual" aria-label="Pet care platform preview">
+            <div className="welcome-visual-rings" aria-hidden="true" />
+            <div className="welcome-visual-orb welcome-visual-orb-one" aria-hidden="true" />
+            <div className="welcome-visual-orb welcome-visual-orb-two" aria-hidden="true" />
+            <div className="welcome-preview-card">
+              <div className="welcome-preview-heading">
+                <span className="welcome-preview-paw"><Icon name="paw" /></span>
+                <div>
+                  <span>Your pet&apos;s care</span>
+                  <strong>All in one place</strong>
+                </div>
+                <span className="welcome-preview-status">Connected</span>
+              </div>
+
+              <div className="welcome-preview-divider" />
+
+              <div className="welcome-preview-row">
+                <span className="welcome-preview-icon welcome-preview-icon-teal"><Icon name="receipt" /></span>
+                <span><strong>Health records</strong><small>Visits, treatments and prescriptions</small></span>
+                <Icon name="check" className="welcome-preview-check" />
+              </div>
+
+              <div className="welcome-preview-row">
+                <span className="welcome-preview-icon welcome-preview-icon-amber"><Icon name="calendar" /></span>
+                <span><strong>Appointments</strong><small>Book and keep track of visits</small></span>
+                <Icon name="check" className="welcome-preview-check" />
+              </div>
+
+              <div className="welcome-preview-row">
+                <span className="welcome-preview-icon welcome-preview-icon-green"><Icon name="syringe" /></span>
+                <span><strong>Care reminders</strong><small>Stay on top of vaccinations</small></span>
+                <Icon name="check" className="welcome-preview-check" />
+              </div>
+
+              <div className="welcome-preview-footer">
+                <Icon name="stethoscope" />
+                <span>Care coordinated with your veterinary team</span>
+              </div>
+            </div>
+            <span className="welcome-visual-caption">A little more peace of mind, every day.</span>
+          </div>
+        </section>
+
+        <section className="welcome-features" aria-labelledby="welcome-features-title">
+          <div className="welcome-section-heading">
+            <p className="welcome-kicker">Care, connected</p>
+            <h2 id="welcome-features-title">Everything your pet needs, in one place.</h2>
+            <p>Simple tools for the everyday moments and the important ones.</p>
+          </div>
+
+          <div className="welcome-feature-grid">
+            {features.map((feature) => (
+              <article className="welcome-feature-card" key={feature.title}>
+                <span className="welcome-feature-icon"><Icon name={feature.icon} /></span>
+                <h3>{feature.title}</h3>
+                <p>{feature.text}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+      </main>
+
+      <footer className="welcome-footer">
+        <span>© PawCare AI</span>
+        <span>Physicians can register directly; administrator and receptionist accounts are managed by the clinic.</span>
+        <Link to="/login">Clinic staff sign in</Link>
+      </footer>
     </div>
   )
 }

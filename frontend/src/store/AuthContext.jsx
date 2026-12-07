@@ -48,8 +48,8 @@ export function AuthProvider({ children }) {
     return data
   }
 
-  // Register a new pet owner through backend API
-  const registerOwner = async (formData) => {
+  // Register a pet owner or physician through the backend API
+  const registerAccount = async (formData) => {
     const data = await apiRequest('/auth/register', {
       method: 'POST',
       body: JSON.stringify(formData),
@@ -76,7 +76,7 @@ export function AuthProvider({ children }) {
         user,
         login,
         loginWithCredentials,
-        registerOwner,
+        registerAccount,
         logout,
       }}
     >
@@ -101,8 +101,6 @@ export const NAV_BY_ROLE = {
   doctor: [
     'dashboard',
     'appointments',
-    'pets',
-    'vaccinations',
   ],
 
   receptionist: [
@@ -118,14 +116,12 @@ export const NAV_BY_ROLE = {
     'dashboard',
     'pets',
     'appointments',
-    'billing',
-    'vaccinations',
   ],
 }
 
 export const ROLE_LABEL = {
   admin: 'Administrator',
-  doctor: 'Veterinarian',
+  doctor: 'Physician',
   receptionist: 'Receptionist',
   owner: 'Pet Owner',
 }

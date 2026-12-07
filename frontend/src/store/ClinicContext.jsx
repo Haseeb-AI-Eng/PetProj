@@ -191,11 +191,13 @@ export function ClinicProvider({ children }) {
   const [apiError, setApiError] = useState('')
 
   const requestId = useRef(0)
+  const petMutationVersion = useRef(0)
 
   // LOAD DATABASE DATA INDEPENDENTLY
 
   const loadClinicData = useCallback(async () => {
     const currentRequest = ++requestId.current
+    const currentPetMutation = petMutationVersion.current
 
     if (!user) {
       setOwners([])
@@ -214,12 +216,18 @@ export function ClinicProvider({ children }) {
     setApiError('')
 
     const endpoints = [
-      { key: 'owners', url: '/owners' },
+      ...(user.role === 'doctor'
+        ? []
+        : [{ key: 'owners', url: '/owners' }]),
       { key: 'pets', url: '/pets' },
       { key: 'appointments', url: '/appointments' },
       { key: 'vaccinations', url: '/vaccinations' },
-      { key: 'invoices', url: '/invoices' },
-      { key: 'payments', url: '/payments' },
+      ...(['admin', 'receptionist'].includes(user.role)
+        ? [
+            { key: 'invoices', url: '/invoices' },
+            { key: 'payments', url: '/payments' },
+          ]
+        : []),
       { key: 'doctors', url: '/veterinarians' },
     ]
 
@@ -258,9 +266,18 @@ export function ClinicProvider({ children }) {
       // PETS
 
       if (data.pets) {
-        setPets(
-          (data.pets.pets || []).map(normalizePet)
-        )
+        const loadedPets = (data.pets.pets || []).map(normalizePet)
+        setPets((currentPets) => {
+          if (currentPetMutation === petMutationVersion.current) {
+            return loadedPets
+          }
+
+          const loadedIds = new Set(loadedPets.map((pet) => pet.id))
+          return [
+            ...currentPets.filter((pet) => !loadedIds.has(pet.id)),
+            ...loadedPets,
+          ]
+        })
       }
 
       // DOCTORS
@@ -269,7 +286,7 @@ export function ClinicProvider({ children }) {
         const doctorList =
           data.doctors.veterinarians || []
 
-        console.log('Loaded veterinarians:', doctorList)
+        console.log('Loaded physicians:', doctorList)
 
         setDoctors(
           doctorList.map(normalizeDoctor)
@@ -397,6 +414,7 @@ export function ClinicProvider({ children }) {
 
     const pet = normalizePet(result.pet)
 
+    petMutationVersion.current += 1
     setPets((list) => [pet, ...list])
 
     return pet

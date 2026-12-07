@@ -1,18 +1,18 @@
 
 import { useState } from 'react'
-import Logo from '../components/Logo'
-import { Button, Field, Input, Notice } from '../components/ui'
+import Icon from '../components/Icon'
+import { Notice } from '../components/ui'
 import { Link, navigate } from '../router'
 import { useAuth } from '../store/AuthContext'
 
 export default function Register() {
-  const { registerOwner } = useAuth()
+  const { registerAccount } = useAuth()
+  const [accountType, setAccountType] = useState('owner')
 
   const [f, setF] = useState({
     name: '',
     phone: '',
     email: '',
-    address: '',
     password: '',
     confirm: '',
   })
@@ -41,12 +41,12 @@ export default function Register() {
     setLoading(true)
 
     try {
-      await registerOwner({
+      await registerAccount({
         full_name: f.name.trim(),
         email: f.email.trim(),
         password: f.password,
         phone: f.phone.trim(),
-        address: f.address.trim(),
+        account_type: accountType,
       })
 
       navigate('/dashboard')
@@ -58,121 +58,154 @@ export default function Register() {
   }
 
   return (
-    <div className="grid min-h-full lg:grid-cols-2">
-      <div className="hidden flex-col justify-between bg-brand-900 p-12 text-white lg:flex">
-        <Link to="/">
-          <Logo light />
-        </Link>
+    <main className="auth-page auth-register">
+      <section className="auth-main">
+        <form onSubmit={submit} className="auth-card auth-register-card">
+          <h1>Create your account</h1>
+          <p className="auth-subtitle">Choose how you will use PawCare AI.</p>
 
-        <div>
-          <h1 className="max-w-md text-3xl font-semibold leading-tight">
-            Join as a pet owner.
-          </h1>
-
-          <ul className="mt-5 max-w-md space-y-2 text-brand-200">
-            <li>Register your pets and keep their records safe.</li>
-            <li>Book appointments with your veterinarian.</li>
-            <li>See prescriptions, invoices and vaccination dates.</li>
-          </ul>
-        </div>
-
-        <p className="text-sm text-brand-200">
-          Pet Clinic Management System
-        </p>
-      </div>
-
-      <div className="flex items-center justify-center px-6 py-10">
-        <form onSubmit={submit} className="w-full max-w-sm">
-          <div className="mb-6 lg:hidden">
-            <Link to="/">
-              <Logo />
-            </Link>
+          <div className="auth-account-types" role="group" aria-label="Account type">
+            <button
+              type="button"
+              className={`auth-account-type${accountType === 'owner' ? ' auth-account-type-selected' : ''}`}
+              aria-pressed={accountType === 'owner'}
+              onClick={() => setAccountType('owner')}
+            >
+              <strong>Animal owner</strong>
+              <span>Manage my animals</span>
+            </button>
+            <button
+              type="button"
+              className={`auth-account-type${accountType === 'physician' ? ' auth-account-type-selected' : ''}`}
+              aria-pressed={accountType === 'physician'}
+              onClick={() => setAccountType('physician')}
+            >
+              <strong>Physician</strong>
+              <span>Join as a general physician</span>
+            </button>
           </div>
 
-          <h2 className="text-2xl font-semibold tracking-tight">
-            Create your account
-          </h2>
-
-          <p className="mt-1 text-sm text-muted">
-            For pet owners. Clinic staff accounts are created by the administrator.
-          </p>
-
-          <div className="mt-6 space-y-4">
-            <Field label="Full name">
-              <Input
+          <div className="auth-fields">
+            <label className="auth-field">
+              <span>Full name</span>
+              <input
+                className="auth-input"
                 value={f.name}
                 onChange={set('name')}
+                placeholder="Your full name"
+                autoComplete="name"
                 required
               />
-            </Field>
+            </label>
 
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Phone">
-                <Input
-                  value={f.phone}
-                  onChange={set('phone')}
-                  required
-                />
-              </Field>
-
-              <Field label="Email">
-                <Input
-                  type="email"
-                  value={f.email}
-                  onChange={set('email')}
-                  required
-                />
-              </Field>
-            </div>
-
-            <Field label="Address">
-              <Input
-                value={f.address}
-                onChange={set('address')}
+            <label className="auth-field">
+              <span>Email</span>
+              <input
+                className="auth-input"
+                type="email"
+                value={f.email}
+                onChange={set('email')}
+                placeholder="you@example.com"
+                autoComplete="email"
+                required
               />
-            </Field>
+            </label>
 
-            <Field label="Password" hint="At least 8 characters">
-              <Input
+            <label className="auth-field">
+              <span>Phone</span>
+              <input
+                className="auth-input"
+                type="tel"
+                value={f.phone}
+                onChange={set('phone')}
+                placeholder="+1 555 000 0000"
+                autoComplete="tel"
+                required
+              />
+            </label>
+
+            <label className="auth-field">
+              <span>Password</span>
+              <input
+                className="auth-input"
                 type="password"
                 value={f.password}
                 onChange={set('password')}
+                placeholder="At least 8 characters"
+                autoComplete="new-password"
+                minLength={8}
                 required
               />
-            </Field>
+            </label>
 
-            <Field label="Confirm password">
-              <Input
+            <label className="auth-field">
+              <span>Confirm password</span>
+              <input
+                className="auth-input"
                 type="password"
                 value={f.confirm}
                 onChange={set('confirm')}
+                placeholder="Re-enter your password"
+                autoComplete="new-password"
                 required
               />
-            </Field>
+            </label>
           </div>
 
           {error && (
-            <div className="mt-4">
+            <div className="auth-error">
               <Notice tone="red">{error}</Notice>
             </div>
           )}
 
-          <Button
-            type="submit"
-            className="mt-6 w-full"
-            disabled={loading}
-          >
-            {loading ? 'Creating account...' : 'Create account'}
-          </Button>
+          <button type="submit" className="auth-submit" disabled={loading}>
+            {loading ? 'Creating account...' : accountType === 'physician' ? 'Create physician account' : 'Create account'}
+          </button>
 
-          <p className="mt-4 text-center text-sm text-muted">
-            Already have an account?{' '}
-            <Link to="/login" className="font-medium text-brand-700 hover:underline">
-              Sign in
-            </Link>
+          <p className="auth-switch">
+            Already registered? <Link to="/login">Sign in</Link>
           </p>
         </form>
-      </div>
-    </div>
+      </section>
+
+      <section className="auth-panel" aria-label={`PawCare AI for ${accountType === 'physician' ? 'physicians' : 'animal owners'}`}>
+        <div className="auth-rings" aria-hidden="true" />
+        <div className="auth-orbs" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+          <span />
+        </div>
+
+        <Link to="/" className="auth-brand">
+          <span className="auth-brand-mark"><Icon name="paw" /></span>
+          <span>PawCare AI</span>
+        </Link>
+
+        <div className="auth-promo">
+          {accountType === 'physician' ? (
+            <>
+              <h2>Better context<br />for every<br />patient visit.</h2>
+              <p>Manage your appointments in one organized place.</p>
+              <p>Keep conversations connected to each patient visit.</p>
+              <p>Join PawCare AI as a general physician.</p>
+            </>
+          ) : (
+            <>
+              <h2>Care that follows<br />your animal<br />everywhere.</h2>
+              <p>Register cats, dogs, cows, goats, hens and more.</p>
+              <p>Keep vaccinations, surgeries and prescriptions together.</p>
+              <p>Get AI guidance, then see a veterinarian you trust.</p>
+            </>
+          )}
+        </div>
+
+        <div className="auth-highlights">
+          <span>Health records</span>
+          <span>AI triage</span>
+          <span>Smart reminders</span>
+        </div>
+      </section>
+    </main>
   )
 }

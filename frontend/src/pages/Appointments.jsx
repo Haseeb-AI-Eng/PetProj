@@ -17,10 +17,19 @@ import {
 } from '../components/ui'
 import { SLOTS, fmtDate, today } from '../lib/format'
 import { navigate } from '../router'
+import { PET_BREEDS, PET_SPECIES } from '../data/petOptions'
 import { useAuth } from '../store/AuthContext'
 import { useScoped } from '../store/useScoped'
 
 const FILTERS = ['All', 'Pending', 'Confirmed', 'Completed', 'Cancelled']
+const BLANK_PET = {
+  name: '',
+  species: 'Dog',
+  breed: '',
+  gender: 'Male',
+  dob: '',
+  weight: '',
+}
 
 export default function Appointments() {
   const c = useScoped()
@@ -32,6 +41,10 @@ export default function Appointments() {
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [updatingId, setUpdatingId] = useState(null)
+  const [addPetOpen, setAddPetOpen] = useState(false)
+  const [petDraft, setPetDraft] = useState({ ...BLANK_PET })
+  const [petError, setPetError] = useState('')
+  const [savingPet, setSavingPet] = useState(false)
 
   const [form, setForm] = useState({
     petId: '',
@@ -48,10 +61,40 @@ export default function Appointments() {
       ...(k !== 'reason' && k !== 'petId' ? { time: '' } : {})
     })
 
+  const setPetField = (key) => (event) =>
+    setPetDraft((previous) => ({
+      ...previous,
+      [key]: event.target.value,
+      ...(key === 'species' ? { breed: '' } : {}),
+    }))
+
   const t = today()
 
+  const isOwner = user.role === 'owner'
   const isDoctor = user.role === 'doctor'
   const isStaff = user.role === 'admin' || user.role === 'receptionist'
+
+  const registerPet = async (event) => {
+    event.preventDefault()
+    setPetError('')
+    setSavingPet(true)
+
+    try {
+      const pet = await c.addPet({
+        ...petDraft,
+        ownerId: user.ownerId,
+        weight: Number(petDraft.weight),
+      })
+
+      setForm((previous) => ({ ...previous, petId: pet.id }))
+      setPetDraft({ ...BLANK_PET })
+      setAddPetOpen(false)
+    } catch (err) {
+      setPetError(err.message || 'Unable to register your pet.')
+    } finally {
+      setSavingPet(false)
+    }
+  }
 
   let list = c.appointments
 
@@ -140,6 +183,7 @@ export default function Appointments() {
               icon="plus"
               onClick={() => {
                 setError('')
+                setAddPetOpen(false)
                 setOpen(true)
               }}
             >
@@ -272,22 +316,44 @@ export default function Appointments() {
                   onChange={set('petId')}
                   required
                 >
-                  <option value="">Select pet</option>
+                  <option value="">
+                    {c.pets.length ? 'Select your pet' : 'No pets registered yet'}
+                  </option>
                   {c.pets.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} ({c.ownerOf(p.ownerId)?.name})
+                      {p.name} · {p.species}{p.breed ? ` · ${p.breed}` : ''}{!isOwner && ` (${c.ownerOf(p.ownerId)?.name || 'owner'})`}
                     </option>
                   ))}
                 </Select>
               </Field>
+              {isOwner && (
+                <p className="text-sm text-muted sm:col-span-2">
+                  {c.pets.length ? "Can't find your pet?" : 'No pets registered yet.'}{' '}
+                  <button
+                    type="button"
+                    className="font-medium text-brand-700 hover:underline"
+                    onClick={() => {
+                      setPetError('')
+                      setPetDraft({ ...BLANK_PET })
+                      setAddPetOpen(true)
+                    }}
+                  >
+                    Register a pet here
+                  </button>
+                </p>
+              )}
 
-              <Field label="Doctor">
+              <Field label="Physician">
                 <Select
                   value={form.doctorId}
                   onChange={set('doctorId')}
                   required
                 >
-                  <option value="">Select doctor</option>
+                  <option value="">
+                    {c.doctors.length
+                      ? 'Select physician'
+                      : 'No registered general physicians available'}
+                  </option>
                   {c.doctors.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name} · {d.specialization}
@@ -374,6 +440,87 @@ export default function Appointments() {
 
               <Button type="submit" disabled={submitting}>
                 {submitting ? 'Booking...' : 'Book appointment'}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {addPetOpen && (
+        <Modal
+          title="Register a pet"
+          onClose={() => !savingPet && setAddPetOpen(false)}
+        >
+          <form onSubmit={registerPet} className="space-y-4">
+            <Field label="Pet name">
+              <Input value={petDraft.name} onChange={setPetField('name')} required />
+            </Field>
+
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Species">
+                <Select value={petDraft.species} onChange={setPetField('species')} required>
+                  {PET_SPECIES.map((species) => (
+                    <option key={species} value={species}>{species}</option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Gender">
+                <Select value={petDraft.gender} onChange={setPetField('gender')} required>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                </Select>
+              </Field>
+            </div>
+
+            <Field label="Breed (optional)">
+              <Input
+                value={petDraft.breed}
+                onChange={setPetField('breed')}
+                placeholder="Select a suggestion or enter a breed"
+                list="appointment-pet-breed-options"
+              />
+              <datalist id="appointment-pet-breed-options">
+                {(PET_BREEDS[petDraft.species] || []).map((breed) => (
+                  <option key={breed} value={breed} />
+                ))}
+              </datalist>
+            </Field>
+
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Date of birth">
+                <Input
+                  type="date"
+                  max={t}
+                  value={petDraft.dob}
+                  onChange={setPetField('dob')}
+                  required
+                />
+              </Field>
+              <Field label="Weight (kg)">
+                <Input
+                  type="number"
+                  min="0.1"
+                  step="0.1"
+                  value={petDraft.weight}
+                  onChange={setPetField('weight')}
+                  required
+                />
+              </Field>
+            </div>
+
+            {petError && <Notice tone="red">{petError}</Notice>}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setAddPetOpen(false)}
+                disabled={savingPet}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={savingPet}>
+                {savingPet ? 'Saving...' : 'Save and select pet'}
               </Button>
             </div>
           </form>

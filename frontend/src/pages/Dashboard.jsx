@@ -12,7 +12,7 @@ import {
 } from '../components/ui'
 
 import { monthlyRevenue } from '../data/mock'
-import { daysUntil, fmtDate, money, today } from '../lib/format'
+import { ageText, daysUntil, fmtDate, money, today } from '../lib/format'
 import { Link } from '../router'
 import { useAuth } from '../store/AuthContext'
 import { invoiceTotal } from '../store/ClinicContext'
@@ -50,6 +50,10 @@ export default function Dashboard() {
           (a.date + a.time).localeCompare(b.date + b.time)
         )
     : todays
+
+  if (isOwner) {
+    return <OwnerDashboard user={user} clinic={c} date={t} />
+  }
 
   return (
     <>
@@ -265,5 +269,155 @@ export default function Dashboard() {
           </Card>
         )}
     </>
+  )
+}
+
+function OwnerDashboard({ user, clinic, date }) {
+  const pets = clinic.pets
+  const pet = pets[0]
+  const upcomingAppointment = [...clinic.appointments]
+    .filter((appointment) => appointment.date >= date && appointment.status !== 'Cancelled')
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0]
+  const appointmentPet = upcomingAppointment && clinic.petOf(upcomingAppointment.petId)
+  const appointmentDoctor = upcomingAppointment && clinic.doctorOf(upcomingAppointment.doctorId)
+  const petAppointment = pet && [...clinic.appointments]
+    .filter((appointment) => appointment.petId === pet.id && appointment.doctorId)
+    .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))[0]
+  const petDoctor = petAppointment && clinic.doctorOf(petAppointment.doctorId)
+  const petVaccinations = pet
+    ? clinic.vaccinations.filter((vaccination) => vaccination.petId === pet.id && vaccination.nextDue)
+    : []
+  const healthEvents = [...clinic.vaccinations]
+    .filter((vaccination) => vaccination.nextDue)
+    .sort((a, b) => a.nextDue.localeCompare(b.nextDue))
+    .slice(0, 3)
+  const recentRecords = [...clinic.records]
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+    .slice(0, 3)
+  const now = new Date()
+  const greeting = now.getHours() < 12 ? 'Good morning' : now.getHours() < 18 ? 'Good afternoon' : 'Good evening'
+  const dateLabel = now.toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  })
+
+  return (
+    <div className="owner-dashboard">
+      <header className="owner-dashboard-header">
+        <div>
+          <p className="owner-eyebrow">{dateLabel}</p>
+          <h1 className="owner-page-title">{greeting}, {user?.name?.split(' ')[0] || 'there'}</h1>
+        </div>
+        <Link to="/appointments" className="owner-action">Book an appointment</Link>
+      </header>
+
+      <div className="owner-dashboard-grid">
+        <Card className="owner-card owner-pet-card">
+          {pet ? (
+            <>
+              <Link to="/pets" className="owner-pet-avatar" aria-label={`View ${pet.name}'s profile`}>
+                {pet.name.slice(0, 1).toUpperCase()}
+              </Link>
+              <div className="owner-pet-details">
+                <h2>{pet.name}</h2>
+                <p>
+                  {[pet.species, pet.breed, pet.dob ? ageText(pet.dob) : null, pet.gender, pet.weight ? `${pet.weight} kg` : null]
+                    .filter(Boolean)
+                    .join(', ')}
+                </p>
+                <div className="owner-chip-row">
+                  <span className="owner-chip owner-chip-green">
+                    {petVaccinations.some((vaccination) => daysUntil(vaccination.nextDue) < 0)
+                      ? 'Vaccination overdue'
+                      : petVaccinations.some((vaccination) => daysUntil(vaccination.nextDue) >= 0)
+                        ? 'Vaccinations current'
+                        : 'Health records'}
+                  </span>
+                  {clinic.pets.length > 1 && (
+                    <Link to="/pets" className="owner-chip owner-chip-amber">
+                      +{clinic.pets.length - 1} more {clinic.pets.length === 2 ? 'animal' : 'animals'}
+                    </Link>
+                  )}
+                </div>
+                {petDoctor && (
+                  <p className="owner-assigned-vet">Veterinarian: {petDoctor.name}</p>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="owner-empty-card">
+              <h2>No animals added yet</h2>
+              <p>Add an animal profile to keep appointments and health records together.</p>
+              <Link to="/pets" className="owner-inline-link">Add an animal</Link>
+            </div>
+          )}
+        </Card>
+
+        <Card className="owner-card owner-appointment-card">
+          <p className="owner-card-label">Next appointment</p>
+          {upcomingAppointment ? (
+            <>
+              <h2>{upcomingAppointment.reason || 'Veterinary appointment'}</h2>
+              <p className="owner-appointment-date">
+                {fmtDate(upcomingAppointment.date)}, {upcomingAppointment.time}
+              </p>
+              <p className="owner-card-muted">
+                {[appointmentPet?.name, appointmentDoctor?.name].filter(Boolean).join(' · ')}
+              </p>
+              <Link to="/appointments" className="owner-inline-link">View appointment</Link>
+            </>
+          ) : (
+            <div className="owner-empty-card">
+              <h2>No upcoming visits</h2>
+              <p>Book a checkup whenever your animal needs care.</p>
+              <Link to="/appointments" className="owner-inline-link">Book an appointment</Link>
+            </div>
+          )}
+        </Card>
+
+        <Card className="owner-card owner-list-card">
+          <div className="owner-card-heading">
+            <h2>Health calendar</h2>
+          </div>
+          {healthEvents.length ? (
+            <ul className="owner-simple-list">
+              {healthEvents.map((vaccination) => (
+                <li key={vaccination.id}>
+                  <span>{vaccination.vaccine || 'Vaccination'}{vaccination.petName ? ` · ${vaccination.petName}` : ''}</span>
+                  <strong>{fmtDate(vaccination.nextDue)}</strong>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="owner-list-empty">No upcoming health reminders.</p>
+          )}
+        </Card>
+
+        <Card className="owner-card owner-list-card">
+          <div className="owner-card-heading">
+            <h2>Recent records</h2>
+          </div>
+          {recentRecords.length ? (
+            <ul className="owner-simple-list owner-record-list">
+              {recentRecords.map((record) => {
+                const recordPet = clinic.petOf(record.petId)
+                return (
+                  <li key={record.id}>
+                    <span>
+                      <strong>{record.diagnosis || record.treatment || record.symptoms || 'Visit record'}</strong>
+                      <small>{recordPet?.name || 'Animal'} · {fmtDate(record.date)}</small>
+                    </span>
+                    <span className="owner-chip owner-chip-green">Completed</span>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className="owner-list-empty">Your visit records will appear here.</p>
+          )}
+        </Card>
+      </div>
+    </div>
   )
 }
