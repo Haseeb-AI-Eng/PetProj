@@ -28,6 +28,7 @@ export const daysUntil = (s) => {
 }
 
 export const ageText = (dob) => {
+  if (!dob) return '—'
   const [y, m, d] = dob.split('-').map(Number)
   const born = new Date(y, m - 1, d)
   const now = new Date()
@@ -39,6 +40,7 @@ export const ageText = (dob) => {
 }
 
 export const ageYears = (dob) => {
+  if (!dob) return null
   const [y, m, d] = dob.split('-').map(Number)
   return Math.max(0, Math.floor((Date.now() - new Date(y, m - 1, d)) / (365.25 * 86400000)))
 }

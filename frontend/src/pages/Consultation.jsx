@@ -1,5 +1,5 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Icon from '../components/Icon'
 import {
   Badge,
@@ -8,14 +8,14 @@ import {
   CardHeader,
   Field,
   Input,
-  Notice,
   PageHeader,
   PetAvatar,
   Textarea
 } from '../components/ui'
 import { ageText, ageYears, fmtDate } from '../lib/format'
+import { animalSpeciesLabel } from '../data/petOptions'
 import { Link, navigate } from '../router'
-import { requestSuggestions } from '../services/ai'
+import { getAssistantModelStatus, requestSuggestions } from '../services/ai'
 import { useScoped } from '../store/useScoped'
 
 const blankRx = {
@@ -25,16 +25,66 @@ const blankRx = {
   duration: ''
 }
 
+function renderInlineMarkdown(text) {
+  return text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).map((part, index) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={index}>{part.slice(2, -2)}</strong>
+    }
+
+    if (part.startsWith('*') && part.endsWith('*')) {
+      return <em key={index}>{part.slice(1, -1)}</em>
+    }
+
+    return part.replace(/\*/g, '')
+  })
+}
+
+function renderAssistantContent(content) {
+  const lines = content.split('\n')
+
+  return lines.map((line, index) => {
+    const markdownHeading = line.match(/^\s{0,3}#{1,6}\s*(.*)$/)
+    const boldHeading = line.match(/^\s*\*\*(.*?)\*\*\s*$/)
+    const openingBoldHeading =
+      !boldHeading && line.match(/^\s*\*\*(.+)$/)
+    const bullet = line.match(/^(\s*)[*+-]\s+(.*)$/)
+    const headingText =
+      markdownHeading?.[1] ??
+      boldHeading?.[1] ??
+      openingBoldHeading?.[1]
+
+    return (
+      <span key={index}>
+        {headingText !== undefined ? (
+          <strong className="font-semibold">
+            {renderInlineMarkdown(headingText)}
+          </strong>
+        ) : bullet ? (
+          <>
+            <span aria-hidden="true">• </span>
+            {renderInlineMarkdown(bullet[2])}
+          </>
+        ) : (
+          renderInlineMarkdown(line)
+        )}
+        {index < lines.length - 1 && <br />}
+      </span>
+    )
+  })
+}
+
+function plainAssistantContent(content) {
+  return content
+    .replace(/^\s*#{1,6}\s*/gm, '')
+    .replace(/^\s*[*+-]\s+/gm, '• ')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/\*/g, '')
+}
+
 export default function Consultation({ id }) {
   const c = useScoped()
   const appt = c.appointments.find((a) => a.id === id)
-
-  const [form, setForm] = useState({
-    symptoms: appt?.reason || '',
-    diagnosis: '',
-    treatment: '',
-    notes: ''
-  })
 
   const [rx, setRx] = useState([])
   const [newRx, setNewRx] = useState(blankRx)
@@ -48,6 +98,38 @@ export default function Consultation({ id }) {
   const [messages, setMessages] = useState([])
   const [chatInput, setChatInput] = useState('')
   const [copiedIndex, setCopiedIndex] = useState(null)
+  const [modelStatus, setModelStatus] = useState(null)
+
+  useEffect(() => {
+    if (ai.status !== 'loading') return undefined
+
+    let cancelled = false
+    let checking = false
+    let statusUnavailable = false
+
+    const updateModelStatus = async () => {
+      if (checking || statusUnavailable) return
+      checking = true
+      try {
+        const status = await getAssistantModelStatus()
+        if (!cancelled) setModelStatus(status)
+      } catch (error) {
+        statusUnavailable = true
+        if (!cancelled) {
+          setModelStatus({ status: 'error', error: error.message })
+        }
+      } finally {
+        checking = false
+      }
+    }
+
+    updateModelStatus()
+    const interval = window.setInterval(updateModelStatus, 1000)
+    return () => {
+      cancelled = true
+      window.clearInterval(interval)
+    }
+  }, [ai.status])
 
   if (!appt) {
     return (
@@ -63,13 +145,6 @@ export default function Consultation({ id }) {
   const history = c.records
     .filter((r) => r.petId === pet.id)
     .sort((a, b) => b.date.localeCompare(a.date))
-
-  const set = (k) => (e) => {
-    setForm((previous) => ({
-      ...previous,
-      [k]: e.target.value
-    }))
-  }
 
   // Copy an AI response
   const copyMessage = async (text, index) => {
@@ -94,7 +169,11 @@ export default function Consultation({ id }) {
 
     const previousMessages = isFirstMessage ? [] : messages
 
-    setMessages((previous) => [...previous, userMessage])
+    setMessages((previous) => [
+      ...previous,
+      userMessage,
+      { role: 'assistant', content: '', streaming: true }
+    ])
     setChatInput('')
 
     setAi((previous) => ({
@@ -110,8 +189,10 @@ export default function Consultation({ id }) {
         .join('\n\n')
 
       const symptoms = isFirstMessage
-        ? form.symptoms
-        : `${form.symptoms}
+        ? question
+        : previousMessages.length === 0
+          ? question
+          : `${pet.registrationSymptoms || 'No symptoms were provided during registration.'}
 
 Previous conversation:
 ${conversationContext}
@@ -119,31 +200,71 @@ ${conversationContext}
 Veterinarian's follow-up question:
 ${question}
 
-Please answer the follow-up question using the pet information and previous conversation.`
+Please answer the follow-up question using the animal information and previous conversation.`
 
       const data = await requestSuggestions({
         petName: pet.name,
         species: pet.species,
+        speciesDetails: pet.speciesDetails,
+        animalCount: pet.animalCount,
         breed: pet.breed,
         ageYears: ageYears(pet.dob),
         gender: pet.gender,
         weightKg: pet.weight,
+        healthHistory: pet.healthHistory,
         symptoms,
-        history: history.map((h) => h.diagnosis)
+        examinationDetails: {
+          symptoms: pet.registrationSymptoms,
+          diagnosis: pet.registrationDiagnosis,
+          treatment: pet.registrationTreatment,
+          notes: pet.registrationNotes || pet.healthHistory,
+        },
+        medicalHistory: history.map((record) => ({
+          date: record.date,
+          symptoms: record.symptoms,
+          diagnosis: record.diagnosis,
+          treatment: record.treatment,
+          notes: record.notes,
+          prescriptions: record.prescriptions,
+        })),
+        vaccinationHistory: c.vaccinations
+          .filter((vaccination) => vaccination.petId === pet.id)
+          .map(({ date, givenOn, vaccine, nextDue, notes }) => ({
+            date: date || givenOn,
+            vaccine,
+            nextDue,
+            notes,
+          })),
+      }, (token) => {
+        setMessages((previous) => {
+          const lastIndex = previous.length - 1
+          const lastMessage = previous[lastIndex]
+          if (lastMessage?.role !== 'assistant' || !lastMessage.streaming) {
+            return previous
+          }
+
+          return previous.map((message, index) =>
+            index === lastIndex
+              ? { ...message, content: message.content + token }
+              : message
+          )
+        })
       })
 
       const answer =
         data?.answer || 'The AI did not return a response.'
 
-      setMessages((previous) => [
-        ...previous,
-        {
-          role: 'assistant',
-          content: answer,
-          source: data?.source,
-          generatedAt: data?.generatedAt
-        }
-      ])
+      setMessages((previous) => previous.map((message, index) =>
+        index === previous.length - 1 && message.role === 'assistant'
+          ? {
+              ...message,
+              content: message.content || answer,
+              streaming: false,
+              source: data?.source,
+              generatedAt: data?.generatedAt
+            }
+          : message
+      ))
 
       setAi((previous) => ({
         ...previous,
@@ -154,14 +275,20 @@ Please answer the follow-up question using the pet information and previous conv
     } catch (error) {
       console.error('AI Veterinary Assistant Error:', error)
 
-      setMessages((previous) => [
-        ...previous,
-        {
-          role: 'assistant',
-          content: `Unable to connect to the AI service. ${error.message || ''}`,
-          error: true
-        }
-      ])
+      const errorMessage = `Unable to connect to the AI service. ${error.message || ''}`
+      setMessages((previous) => previous.map((message, index) =>
+        index === previous.length - 1 && message.role === 'assistant'
+          ? {
+              ...message,
+              content: [
+                message.content,
+                errorMessage
+              ].filter(Boolean).join('\n\n'),
+              streaming: false,
+              error: true
+            }
+          : message
+      ))
 
       setAi((previous) => ({
         ...previous,
@@ -173,9 +300,9 @@ Please answer the follow-up question using the pet information and previous conv
     }
   }
 
-  // Start a new analysis using examination symptoms
+  // Start a new analysis using the health details saved at registration
   const ask = () => {
-    if (!form.symptoms.trim() || ai.status === 'loading') return
+    if (ai.status === 'loading') return
 
     setMessages([])
     setAi({
@@ -184,7 +311,11 @@ Please answer the follow-up question using the pet information and previous conv
       decisions: {}
     })
 
-    sendToAI(form.symptoms, true)
+    sendToAI(
+      pet.registrationSymptoms?.trim() ||
+        'Review the registered health details and identify any additional information needed.',
+      true
+    )
   }
 
   // Send follow-up question
@@ -223,7 +354,6 @@ Please answer the follow-up question using the pet information and previous conv
 
     c.saveConsultation({
       appointment: appt,
-      form,
       prescriptions: rx,
       ai: ai.data
         ? {
@@ -276,7 +406,16 @@ Please answer the follow-up question using the pet information and previous conv
                 </p>
 
                 <p className="text-sm text-muted">
-                  {pet.breed} · {pet.gender} · {ageText(pet.dob)} · {pet.weight} kg
+                  {[
+                    animalSpeciesLabel(pet),
+                    pet.breed,
+                    pet.animalCount > 1 ? `Group of ${pet.animalCount}` : null,
+                    pet.gender,
+                    pet.dob ? ageText(pet.dob) : null,
+                    pet.weight ? `${pet.weight} kg each` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </p>
 
                 <p className="text-sm text-muted">
@@ -285,10 +424,11 @@ Please answer the follow-up question using the pet information and previous conv
               </div>
             </div>
 
-            {history.length > 0 && (
+            {history.some((record) => record.diagnosis) && (
               <p className="mt-4 rounded-lg bg-surface px-3 py-2 text-sm text-muted">
                 Previous:{' '}
                 {history
+                  .filter((record) => record.diagnosis)
                   .slice(0, 2)
                   .map(
                     (h) =>
@@ -297,45 +437,6 @@ Please answer the follow-up question using the pet information and previous conv
                   .join(', ')}
               </p>
             )}
-          </Card>
-
-          {/* Examination */}
-          <Card>
-            <CardHeader title="Examination" />
-
-            <div className="space-y-4 p-5">
-              <Field label="Symptoms">
-                <Textarea
-                  value={form.symptoms}
-                  onChange={set('symptoms')}
-                  required
-                />
-              </Field>
-
-              <Field label="Diagnosis">
-                <Textarea
-                  value={form.diagnosis}
-                  onChange={set('diagnosis')}
-                  required
-                  rows={2}
-                />
-              </Field>
-
-              <Field label="Treatment">
-                <Textarea
-                  value={form.treatment}
-                  onChange={set('treatment')}
-                />
-              </Field>
-
-              <Field label="Notes">
-                <Textarea
-                  value={form.notes}
-                  onChange={set('notes')}
-                  rows={2}
-                />
-              </Field>
-            </div>
           </Card>
 
           {/* Prescription */}
@@ -440,7 +541,11 @@ Please answer the follow-up question using the pet information and previous conv
                   </p>
 
                   <p className="text-xs text-muted">
-                    {pet.species} · {pet.breed} · {ageText(pet.dob)} · {pet.weight} kg
+                    {animalSpeciesLabel(pet)}
+                    {pet.breed ? ` · ${pet.breed}` : ''}
+                    {pet.animalCount > 1 ? ` · ${pet.animalCount} animals` : ''}
+                    {pet.dob ? ` · ${ageText(pet.dob)}` : ''}
+                    {pet.weight ? ` · ${pet.weight} kg each` : ''}
                   </p>
                 </div>
               </div>
@@ -463,9 +568,10 @@ Please answer the follow-up question using the pet information and previous conv
                   </h3>
 
                   <p className="mt-2 max-w-sm text-sm leading-6 text-muted">
-                    Your local AI veterinary assistant. Start an
-                    analysis using the symptoms entered in the
-                    Examination form.
+                    Your local AI veterinary assistant. Ask a question
+                    or review health details saved during registration.
+                    MedGemma downloads once on first use; later requests
+                    use the local model.
                   </p>
 
                   <Button
@@ -473,14 +579,19 @@ Please answer the follow-up question using the pet information and previous conv
                     className="mt-5"
                     icon="sparkles"
                     onClick={ask}
-                    disabled={!form.symptoms.trim()}
+                    disabled={ai.status === 'loading'}
                   >
-                    Analyze Pet Symptoms
+                    Review registered details
                   </Button>
                 </div>
               )}
 
-              {messages.map((message, index) => (
+              {messages
+                .filter(
+                  (message) =>
+                    !(message.role === 'assistant' && message.streaming && !message.content)
+                )
+                .map((message, index) => (
                 <div
                   key={index}
                   className={`flex gap-3 ${
@@ -501,7 +612,7 @@ Please answer the follow-up question using the pet information and previous conv
                   <div
                     className={`min-w-0 max-w-[90%] rounded-2xl px-4 py-4 shadow-sm ${
                       message.role === 'user'
-                        ? 'rounded-br-sm bg-primary text-white'
+                        ? 'rounded-br-sm bg-brand-50 text-black'
                         : 'rounded-bl-sm border border-line bg-white text-ink'
                     }`}
                   >
@@ -512,7 +623,9 @@ Please answer the follow-up question using the pet information and previous conv
                     </p>
 
                     <div className="whitespace-pre-wrap break-words text-sm leading-7">
-                      {message.content}
+                      {message.role === 'assistant'
+                        ? renderAssistantContent(message.content)
+                        : message.content}
                     </div>
 
                     {message.role === 'assistant' && (
@@ -524,7 +637,10 @@ Please answer the follow-up question using the pet information and previous conv
                         <button
                           type="button"
                           onClick={() =>
-                            copyMessage(message.content, index)
+                            copyMessage(
+                              plainAssistantContent(message.content),
+                              index
+                            )
                           }
                           className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium text-muted hover:bg-surface hover:text-ink"
                         >
@@ -548,7 +664,8 @@ Please answer the follow-up question using the pet information and previous conv
               ))}
 
               {/* Typing Indicator */}
-              {ai.status === 'loading' && (
+              {ai.status === 'loading' &&
+                !messages.some((message) => message.streaming && message.content) && (
                 <div className="flex items-start gap-3">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10">
                     <Icon
@@ -564,23 +681,20 @@ Please answer the follow-up question using the pet information and previous conv
                       <span className="h-2.5 w-2.5 animate-bounce rounded-full bg-primary [animation-delay:300ms]" />
 
                       <span className="ml-2 text-sm text-muted">
-                        MedGemma is thinking...
+                        {modelStatus?.status === 'downloading' && modelStatus.total
+                          ? `Downloading MedGemma (${Math.floor(modelStatus.completed / modelStatus.total * 100)}%)...`
+                          : modelStatus?.status === 'downloading'
+                            ? 'Downloading MedGemma...'
+                            : modelStatus?.status === 'error'
+                              ? `Unable to check or load MedGemma: ${modelStatus.error}`
+                              : modelStatus?.status === 'ready'
+                                ? 'Starting MedGemma response...'
+                                : 'Checking local MedGemma...'}
                       </span>
                     </div>
                   </div>
                 </div>
               )}
-            </div>
-
-            {/* Disclaimer */}
-            <div className="border-t border-line px-5 py-3">
-              <Notice tone="amber">
-                <p className="text-xs leading-5">
-                  AI guidance is educational only. It is not a
-                  confirmed diagnosis or prescription. A qualified
-                  veterinarian must review the recommendations.
-                </p>
-              </Notice>
             </div>
 
             {/* Chat Input */}
@@ -603,8 +717,7 @@ Please answer the follow-up question using the pet information and previous conv
                   icon="send"
                   disabled={
                     !chatInput.trim() ||
-                    ai.status === 'loading' ||
-                    messages.length === 0
+                    ai.status === 'loading'
                   }
                   className="shrink-0"
                 >
@@ -620,10 +733,7 @@ Please answer the follow-up question using the pet information and previous conv
                 <button
                   type="button"
                   onClick={ask}
-                  disabled={
-                    !form.symptoms.trim() ||
-                    ai.status === 'loading'
-                  }
+                  disabled={ai.status === 'loading'}
                   className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
                 >
                   <Icon

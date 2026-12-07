@@ -131,7 +131,7 @@ router.post(
 
       res.status(201).json({
         success: true,
-        message: "Pet owner registered successfully",
+        message: "Animal owner registered successfully",
         user,
         owner: ownerResult.rows[0]
       });

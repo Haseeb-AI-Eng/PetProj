@@ -91,7 +91,7 @@ export default function Billing() {
       <div className="grid gap-6 lg:grid-cols-5">
         <Card className="lg:col-span-3">
           <Table
-            head={['Invoice', 'Pet', 'Date', 'Total', 'Status']}
+            head={['Invoice', 'Animal', 'Date', 'Total', 'Status']}
             empty={list.length ? '' : 'No invoices.'}
           >
             {list.map((invoice) => {
@@ -113,7 +113,7 @@ export default function Billing() {
                   </Td>
 
                   <Td>
-                    {pet?.name || 'Unknown pet'}
+                    {pet?.name || 'Unknown animal'}
                   </Td>
 
                   <Td className="whitespace-nowrap text-muted">
@@ -155,7 +155,7 @@ export default function Billing() {
             <div className="space-y-4 p-5 text-sm">
               <div>
                 <p className="font-medium">
-                  {selectedPet?.name || 'Unknown pet'}
+                  {selectedPet?.name || 'Unknown animal'}
                 </p>
 
                 <p className="text-muted">

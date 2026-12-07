@@ -13,11 +13,12 @@ import {
   Select,
   Table,
   Td,
-  statusTone
+  statusTone,
+  Textarea
 } from '../components/ui'
 import { SLOTS, fmtDate, today } from '../lib/format'
 import { navigate } from '../router'
-import { PET_BREEDS, PET_SPECIES } from '../data/petOptions'
+import { animalSpeciesLabel, PET_BREEDS, PET_SPECIES } from '../data/petOptions'
 import { useAuth } from '../store/AuthContext'
 import { useScoped } from '../store/useScoped'
 
@@ -25,10 +26,16 @@ const FILTERS = ['All', 'Pending', 'Confirmed', 'Completed', 'Cancelled']
 const BLANK_PET = {
   name: '',
   species: 'Dog',
+  speciesDetails: '',
+  animalCount: '1',
   breed: '',
   gender: 'Male',
   dob: '',
   weight: '',
+  registrationSymptoms: '',
+  registrationDiagnosis: '',
+  registrationTreatment: '',
+  registrationNotes: '',
 }
 
 export default function Appointments() {
@@ -65,7 +72,7 @@ export default function Appointments() {
     setPetDraft((previous) => ({
       ...previous,
       [key]: event.target.value,
-      ...(key === 'species' ? { breed: '' } : {}),
+      ...(key === 'species' ? { breed: '', speciesDetails: '' } : {}),
     }))
 
   const t = today()
@@ -83,14 +90,15 @@ export default function Appointments() {
       const pet = await c.addPet({
         ...petDraft,
         ownerId: user.ownerId,
-        weight: Number(petDraft.weight),
+        weight: petDraft.weight ? Number(petDraft.weight) : null,
+        animalCount: Number(petDraft.animalCount),
       })
 
       setForm((previous) => ({ ...previous, petId: pet.id }))
       setPetDraft({ ...BLANK_PET })
       setAddPetOpen(false)
     } catch (err) {
-      setPetError(err.message || 'Unable to register your pet.')
+      setPetError(err.message || 'Unable to register your animal.')
     } finally {
       setSavingPet(false)
     }
@@ -227,7 +235,7 @@ export default function Appointments() {
 
       <Card>
         <Table
-          head={['When', 'Pet', 'Doctor', 'Reason', 'Status', '']}
+          head={['When', 'Animal', 'Doctor', 'Reason', 'Status', '']}
           empty={list.length ? '' : 'No appointments match.'}
         >
           {list.map((a) => {
@@ -245,7 +253,10 @@ export default function Appointments() {
                 <Td>
                   <div className="flex items-center gap-2.5">
                     <PetAvatar pet={pet} />
-                    <span className="font-medium">{pet?.name || 'Unknown pet'}</span>
+                    <span className="font-medium">
+                      {pet?.name || 'Unknown animal'}
+                      {pet?.animalCount > 1 ? ` · ${pet.animalCount} animals` : ''}
+                    </span>
                   </div>
                 </Td>
 
@@ -310,25 +321,28 @@ export default function Appointments() {
         >
           <form onSubmit={book} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Pet">
+              <Field label="Animal">
                 <Select
                   value={form.petId}
                   onChange={set('petId')}
                   required
                 >
                   <option value="">
-                    {c.pets.length ? 'Select your pet' : 'No pets registered yet'}
+                    {c.pets.length ? 'Select your animal' : 'No animals registered yet'}
                   </option>
                   {c.pets.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} · {p.species}{p.breed ? ` · ${p.breed}` : ''}{!isOwner && ` (${c.ownerOf(p.ownerId)?.name || 'owner'})`}
+                      {p.name} · {animalSpeciesLabel(p)}
+                      {p.animalCount > 1 ? ` · ${p.animalCount} animals` : ''}
+                      {p.breed ? ` · ${p.breed}` : ''}
+                      {!isOwner && ` (${c.ownerOf(p.ownerId)?.name || 'owner'})`}
                     </option>
                   ))}
                 </Select>
               </Field>
               {isOwner && (
                 <p className="text-sm text-muted sm:col-span-2">
-                  {c.pets.length ? "Can't find your pet?" : 'No pets registered yet.'}{' '}
+                  {c.pets.length ? "Can't find your animal?" : 'No animals registered yet.'}{' '}
                   <button
                     type="button"
                     className="font-medium text-brand-700 hover:underline"
@@ -338,7 +352,7 @@ export default function Appointments() {
                       setAddPetOpen(true)
                     }}
                   >
-                    Register a pet here
+                    Register an animal here
                   </button>
                 </p>
               )}
@@ -448,29 +462,62 @@ export default function Appointments() {
 
       {addPetOpen && (
         <Modal
-          title="Register a pet"
+          title="Register an animal"
           onClose={() => !savingPet && setAddPetOpen(false)}
         >
           <form onSubmit={registerPet} className="space-y-4">
-            <Field label="Pet name">
-              <Input value={petDraft.name} onChange={setPetField('name')} required />
+            <Field label="Animal or group name">
+              <Input
+                value={petDraft.name}
+                onChange={setPetField('name')}
+                placeholder="e.g. Bella or Farm flock"
+                required
+              />
             </Field>
 
             <div className="grid grid-cols-2 gap-3">
               <Field label="Species">
                 <Select value={petDraft.species} onChange={setPetField('species')} required>
                   {PET_SPECIES.map((species) => (
-                    <option key={species} value={species}>{species}</option>
+                    <option key={species} value={species}>
+                      {species === 'Other' ? 'Other (describe)' : species}
+                    </option>
                   ))}
                 </Select>
               </Field>
+              <Field label="Number of animals">
+                <Input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={petDraft.animalCount}
+                  onChange={setPetField('animalCount')}
+                  required
+                />
+              </Field>
               <Field label="Gender">
-                <Select value={petDraft.gender} onChange={setPetField('gender')} required>
+                <Select
+                  value={petDraft.gender}
+                  onChange={setPetField('gender')}
+                  required={Number(petDraft.animalCount) === 1}
+                >
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
+                  <option value="Mixed / unknown">Mixed / unknown</option>
                 </Select>
               </Field>
             </div>
+
+            {petDraft.species === 'Other' && (
+              <Field label="Describe the animal or group">
+                <Input
+                  value={petDraft.speciesDetails}
+                  onChange={setPetField('speciesDetails')}
+                  placeholder="e.g. poultry flock of laying hens"
+                  required
+                />
+              </Field>
+            )}
 
             <Field label="Breed (optional)">
               <Input
@@ -487,26 +534,60 @@ export default function Appointments() {
             </Field>
 
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Date of birth">
+              <Field label="Date of birth (optional for groups)">
                 <Input
                   type="date"
                   max={t}
                   value={petDraft.dob}
                   onChange={setPetField('dob')}
-                  required
+                  required={Number(petDraft.animalCount) === 1}
                 />
               </Field>
-              <Field label="Weight (kg)">
+              <Field label="Weight per animal (kg, optional for groups)">
                 <Input
                   type="number"
                   min="0.1"
                   step="0.1"
                   value={petDraft.weight}
                   onChange={setPetField('weight')}
-                  required
+                  required={Number(petDraft.animalCount) === 1}
                 />
               </Field>
             </div>
+
+            <Field label="Symptoms (optional)">
+              <Textarea
+                value={petDraft.registrationSymptoms}
+                onChange={setPetField('registrationSymptoms')}
+                placeholder="Current symptoms or flock health concerns"
+                rows={3}
+              />
+            </Field>
+
+            <Field label="Diagnosis (optional)">
+              <Textarea
+                value={petDraft.registrationDiagnosis}
+                onChange={setPetField('registrationDiagnosis')}
+                rows={2}
+              />
+            </Field>
+
+            <Field label="Treatment (optional)">
+              <Textarea
+                value={petDraft.registrationTreatment}
+                onChange={setPetField('registrationTreatment')}
+                rows={3}
+              />
+            </Field>
+
+            <Field label="Notes (optional)">
+              <Textarea
+                value={petDraft.registrationNotes}
+                onChange={setPetField('registrationNotes')}
+                placeholder="Relevant health background, allergies, or additional details"
+                rows={3}
+              />
+            </Field>
 
             {petError && <Notice tone="red">{petError}</Notice>}
 
@@ -520,7 +601,7 @@ export default function Appointments() {
                 Cancel
               </Button>
               <Button type="submit" disabled={savingPet}>
-                {savingPet ? 'Saving...' : 'Save and select pet'}
+                {savingPet ? 'Saving...' : 'Save and select animal'}
               </Button>
             </div>
           </form>

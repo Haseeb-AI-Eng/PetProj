@@ -33,6 +33,8 @@ const normalizePet = (p) => ({
   ownerId: String(p.owner_id),
   name: p.name ?? '',
   species: p.species ?? '',
+  speciesDetails: p.species_details ?? '',
+  animalCount: Number(p.animal_count ?? 1),
   breed: p.breed ?? '',
   gender: p.gender ?? '',
   dob: p.date_of_birth
@@ -42,6 +44,11 @@ const normalizePet = (p) => ({
   color: p.color ?? '',
   microchipNumber: p.microchip_number ?? '',
   notes: p.notes ?? '',
+  registrationNotes: p.notes ?? '',
+  healthHistory: p.health_history ?? '',
+  registrationSymptoms: p.registration_symptoms ?? '',
+  registrationDiagnosis: p.registration_diagnosis ?? '',
+  registrationTreatment: p.registration_treatment ?? '',
   ownerName: p.owner_name ?? '',
   ownerPhone: p.owner_phone ?? '',
 })
@@ -402,13 +409,19 @@ export function ClinicProvider({ children }) {
         owner_id: Number(p.ownerId),
         name: p.name.trim(),
         species: p.species,
+        species_details: p.species === 'Other' ? p.speciesDetails || '' : '',
+        animal_count: Number(p.animalCount || 1),
         breed: p.breed || '',
         gender: p.gender,
         date_of_birth: p.dob || null,
         weight: p.weight || null,
         color: p.color || '',
         microchip_number: p.microchipNumber || '',
-        notes: p.notes || '',
+        notes: p.registrationNotes || p.notes || '',
+        health_history: p.healthHistory || '',
+        registration_symptoms: p.registrationSymptoms || '',
+        registration_diagnosis: p.registrationDiagnosis || '',
+        registration_treatment: p.registrationTreatment || '',
       }),
     })
 
@@ -470,14 +483,14 @@ export function ClinicProvider({ children }) {
         return {
           ok: false,
           error:
-            'Please select a pet, veterinarian, date, and time slot.',
+            'Please select an animal, veterinarian, date, and time slot.',
         }
       }
 
       if (!/^\d+$/.test(petId) || Number(petId) <= 0) {
         return {
           ok: false,
-          error: 'Please select a valid pet.',
+          error: 'Please select a valid animal.',
         }
       }
 
@@ -632,7 +645,7 @@ export function ClinicProvider({ children }) {
   // CONSULTATION (RECORDS CURRENTLY LOCAL)
 
   const saveConsultation = useCallback(
-    ({ appointment, form, prescriptions, ai }) => {
+    ({ appointment, prescriptions, ai }) => {
       setRecords((list) => [
         {
           id: `r${Date.now()}`,
@@ -640,7 +653,6 @@ export function ClinicProvider({ children }) {
           petId: appointment.petId,
           doctorId: appointment.doctorId,
           date: appointment.date,
-          ...form,
           prescriptions,
         },
         ...list,

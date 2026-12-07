@@ -14,6 +14,7 @@ import {
   Notice,
 } from '../components/ui'
 import { useScoped } from '../store/useScoped'
+import { countAnimals } from '../data/petOptions'
 
 export default function Owners() {
   const c = useScoped()
@@ -107,7 +108,7 @@ export default function Owners() {
         </div>
 
         <Table
-          head={['Owner', 'Phone', 'Email', 'Pets']}
+          head={['Owner', 'Phone', 'Email', 'Animals']}
           empty={c.loading ? 'Loading owners...' : 'No owners found.'}
         >
           {list.map((o) => (
@@ -119,9 +120,9 @@ export default function Owners() {
               <Td className="whitespace-nowrap">{o.phone}</Td>
               <Td className="text-muted">{o.email}</Td>
               <Td className="tabular-nums">
-                {c.pets.filter(
+                {countAnimals(c.pets.filter(
                   (p) => String(p.ownerId) === String(o.id),
-                ).length}
+                ))}
               </Td>
             </tr>
           ))}

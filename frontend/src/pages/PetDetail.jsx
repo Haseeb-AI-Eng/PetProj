@@ -2,6 +2,7 @@ import { useState } from 'react'
 import Icon from '../components/Icon'
 import { Badge, Card, PetAvatar, Table, Td, statusTone } from '../components/ui'
 import { ageText, daysUntil, fmtDate } from '../lib/format'
+import { animalSpeciesLabel } from '../data/petOptions'
 import { Link } from '../router'
 import { useScoped } from '../store/useScoped'
 
@@ -12,7 +13,7 @@ export default function PetDetail({ id }) {
   const [tab, setTab] = useState(TABS[0])
   const pet = c.pets.find((p) => p.id === id)
 
-  if (!pet) return <p className="py-12 text-center text-muted">Pet not found.</p>
+  if (!pet) return <p className="py-12 text-center text-muted">Animal not found.</p>
 
   const owner = c.ownerOf(pet.ownerId)
   const records = c.records.filter((r) => r.petId === pet.id).sort((a, b) => b.date.localeCompare(a.date))
@@ -22,7 +23,7 @@ export default function PetDetail({ id }) {
   return (
     <>
       <Link to="/pets" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
-        <Icon name="arrowLeft" className="h-4 w-4" /> Back to pets
+        <Icon name="arrowLeft" className="h-4 w-4" /> Back to animals
       </Link>
 
       <Card className="p-5">
@@ -30,15 +31,32 @@ export default function PetDetail({ id }) {
           <PetAvatar pet={pet} size="lg" />
           <div className="flex-1">
             <h1 className="text-2xl font-semibold tracking-tight">{pet.name}</h1>
-            <p className="text-sm text-muted">{pet.breed} · {pet.species} · {pet.gender}</p>
+            <p className="text-sm text-muted">
+              {[pet.breed, animalSpeciesLabel(pet), pet.gender]
+                .filter(Boolean)
+                .join(' · ')}
+              {pet.animalCount > 1 ? ` · Group of ${pet.animalCount}` : ''}
+            </p>
           </div>
           <dl className="grid grid-cols-3 gap-6 text-sm">
             <div><dt className="text-xs text-muted">Age</dt><dd className="font-medium">{ageText(pet.dob)}</dd></div>
-            <div><dt className="text-xs text-muted">Weight</dt><dd className="font-medium">{pet.weight} kg</dd></div>
+            <div><dt className="text-xs text-muted">Weight per animal</dt><dd className="font-medium">{pet.weight ? `${pet.weight} kg` : '—'}</dd></div>
             <div><dt className="text-xs text-muted">Owner</dt><dd className="font-medium">{owner?.name}</dd></div>
           </dl>
         </div>
       </Card>
+
+      {(pet.registrationSymptoms || pet.registrationDiagnosis || pet.registrationTreatment || pet.registrationNotes || pet.healthHistory) && (
+        <Card className="mt-4 p-5">
+          <h2 className="mb-3 text-sm font-semibold">Registration health details</h2>
+          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            {pet.registrationSymptoms && <div><dt className="text-xs text-muted">Symptoms</dt><dd className="whitespace-pre-wrap">{pet.registrationSymptoms}</dd></div>}
+            {pet.registrationDiagnosis && <div><dt className="text-xs text-muted">Diagnosis</dt><dd className="whitespace-pre-wrap">{pet.registrationDiagnosis}</dd></div>}
+            {pet.registrationTreatment && <div><dt className="text-xs text-muted">Treatment</dt><dd className="whitespace-pre-wrap">{pet.registrationTreatment}</dd></div>}
+            {(pet.registrationNotes || pet.healthHistory) && <div className="sm:col-span-2"><dt className="text-xs text-muted">Notes</dt><dd className="whitespace-pre-wrap">{pet.registrationNotes || pet.healthHistory}</dd></div>}
+          </dl>
+        </Card>
+      )}
 
       <div className="mt-6 flex gap-1 border-b border-line">
         {TABS.map((t) => (
@@ -54,14 +72,14 @@ export default function PetDetail({ id }) {
             {records.map((r) => (
               <Card key={r.id} className="p-5">
                 <div className="flex items-center justify-between">
-                  <p className="font-semibold">{r.diagnosis}</p>
+                  <p className="font-semibold">{r.diagnosis || 'Consultation'}</p>
                   <span className="text-sm text-muted">{fmtDate(r.date)} · {c.doctorOf(r.doctorId)?.name}</span>
                 </div>
-                <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-                  <div><dt className="text-xs text-muted">Symptoms</dt><dd>{r.symptoms}</dd></div>
-                  <div><dt className="text-xs text-muted">Treatment</dt><dd>{r.treatment}</dd></div>
+                {(r.symptoms || r.treatment || r.notes) && <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                  {r.symptoms && <div><dt className="text-xs text-muted">Symptoms</dt><dd>{r.symptoms}</dd></div>}
+                  {r.treatment && <div><dt className="text-xs text-muted">Treatment</dt><dd>{r.treatment}</dd></div>}
                   {r.notes && <div className="sm:col-span-2"><dt className="text-xs text-muted">Notes</dt><dd>{r.notes}</dd></div>}
-                </dl>
+                </dl>}
                 {r.prescriptions.length > 0 && (
                   <div className="mt-4 rounded-lg bg-surface p-3 text-sm">
                     <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted">Prescription</p>

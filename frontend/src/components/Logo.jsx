@@ -1,6 +1,6 @@
 export function LogoMark({ className = 'h-9 w-9' }) {
   return (
-    <svg viewBox="0 0 48 48" className={className} role="img" aria-label="PetCare Clinic logo">
+    <svg viewBox="0 0 48 48" className={className} role="img" aria-label="Animal Care Clinic logo">
       <rect width="48" height="48" rx="12" fill="#168270" />
       <g fill="#fff">
         <ellipse cx="14.5" cy="22" rx="3.2" ry="4" transform="rotate(-18 14.5 22)" />
@@ -19,7 +19,7 @@ export default function Logo({ light = false }) {
     <div className="flex items-center gap-2.5">
       <LogoMark />
       <div className="leading-tight">
-        <p className={`text-sm font-semibold ${light ? 'text-white' : 'text-ink'}`}>PetCare Clinic</p>
+        <p className={`text-sm font-semibold ${light ? 'text-white' : 'text-ink'}`}>Animal Care Clinic</p>
         <p className={`text-xs ${light ? 'text-brand-200' : 'text-muted'}`}>Management System</p>
       </div>
     </div>

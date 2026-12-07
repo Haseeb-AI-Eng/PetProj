@@ -151,7 +151,7 @@ router.post("/", async (req, res) => {
       if (pet.rows.length === 0) {
         return res.status(400).json({
           success: false,
-          message: "Active pet for this owner not found"
+          message: "Active animal for this owner not found"
         });
       }
     }
@@ -309,7 +309,7 @@ router.put("/:id", async (req, res) => {
       if (pet.rows.length === 0) {
         return res.status(400).json({
           success: false,
-          message: "Active pet for this owner not found"
+          message: "Active animal for this owner not found"
         });
       }
     }

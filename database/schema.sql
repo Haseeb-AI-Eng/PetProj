@@ -38,6 +38,13 @@ CREATE TABLE pets (
     color VARCHAR(50),
     microchip_number VARCHAR(100) UNIQUE,
     notes TEXT,
+    species_details TEXT,
+    animal_count INTEGER NOT NULL DEFAULT 1
+        CONSTRAINT pets_animal_count_positive CHECK (animal_count > 0),
+    health_history TEXT,
+    registration_symptoms TEXT,
+    registration_diagnosis TEXT,
+    registration_treatment TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -181,6 +188,23 @@ CREATE TABLE IF NOT EXISTS vaccination_reminders (
 -- Safe to run on both fresh and existing databases.
 ALTER TABLE owners ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE pets ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE pets ADD COLUMN IF NOT EXISTS species_details TEXT;
+ALTER TABLE pets ADD COLUMN IF NOT EXISTS animal_count INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE pets ADD COLUMN IF NOT EXISTS health_history TEXT;
+ALTER TABLE pets ADD COLUMN IF NOT EXISTS registration_symptoms TEXT;
+ALTER TABLE pets ADD COLUMN IF NOT EXISTS registration_diagnosis TEXT;
+ALTER TABLE pets ADD COLUMN IF NOT EXISTS registration_treatment TEXT;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'pets_animal_count_positive'
+          AND conrelid = 'pets'::regclass
+    ) THEN
+        ALTER TABLE pets
+            ADD CONSTRAINT pets_animal_count_positive CHECK (animal_count > 0);
+    END IF;
+END $$;
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE medical_records ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;

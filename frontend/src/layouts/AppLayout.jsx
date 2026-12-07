@@ -7,7 +7,7 @@ import { NAV_BY_ROLE, ROLE_LABEL, useAuth } from '../store/AuthContext'
 const NAV = {
   dashboard: { label: 'Dashboard', icon: 'dashboard', to: '/dashboard' },
   owners: { label: 'Owners', icon: 'users', to: '/owners' },
-  pets: { label: 'Pets', icon: 'paw', to: '/pets' },
+  pets: { label: 'Animals', icon: 'paw', to: '/pets' },
   appointments: { label: 'Appointments', icon: 'calendar', to: '/appointments' },
   billing: { label: 'Billing', icon: 'receipt', to: '/billing' },
   vaccinations: { label: 'Vaccinations', icon: 'syringe', to: '/vaccinations' },
@@ -42,7 +42,7 @@ export default function AppLayout({ path, children }) {
         </div>
 
         <div className="leading-tight">
-          <p className="text-sm font-semibold">{isOwner ? 'PawCare AI' : 'PetCare Clinic'}</p>
+          <p className="text-sm font-semibold">{isOwner ? 'PawCare AI' : 'Animal Care Clinic'}</p>
           {!isOwner && <p className="text-xs text-muted">Management System</p>}
         </div>
       </div>
@@ -121,7 +121,7 @@ export default function AppLayout({ path, children }) {
           <Icon name="menu" />
         </button>
 
-        <span className="text-sm font-semibold">{isOwner ? 'PawCare AI' : 'PetCare Clinic'}</span>
+        <span className="text-sm font-semibold">{isOwner ? 'PawCare AI' : 'Animal Care Clinic'}</span>
       </header>
 
       <main className={`mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${isOwner ? 'owner-main' : ''}`}>

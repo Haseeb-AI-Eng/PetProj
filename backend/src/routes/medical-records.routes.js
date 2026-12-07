@@ -137,7 +137,7 @@ router.post("/", async (req, res) => {
     if (petCheck.rows.length === 0) {
       return res.status(404).json({
         success: false,
-        message: "Active pet or owner not found"
+        message: "Active animal or owner not found"
       });
     }
 
@@ -170,7 +170,7 @@ router.post("/", async (req, res) => {
       if (appointmentCheck.rows.length === 0) {
         return res.status(400).json({
           success: false,
-          message: "Appointment does not match the pet and veterinarian"
+          message: "Appointment does not match the animal and veterinarian"
         });
       }
     }
@@ -292,7 +292,7 @@ router.put("/:id", async (req, res) => {
     if (petCheck.rows.length === 0) {
       return res.status(404).json({
         success: false,
-        message: "Active pet or owner not found"
+        message: "Active animal or owner not found"
       });
     }
 
@@ -323,7 +323,7 @@ router.put("/:id", async (req, res) => {
       if (appointmentCheck.rows.length === 0) {
         return res.status(400).json({
           success: false,
-          message: "Appointment does not match the pet and veterinarian"
+          message: "Appointment does not match the animal and veterinarian"
         });
       }
     }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Table, Td } from '../components/ui'
 import { daysUntil, fmtDate, iso, today } from '../lib/format'
+import { animalSpeciesLabel } from '../data/petOptions'
 import { useAuth } from '../store/AuthContext'
 import { useScoped } from '../store/useScoped'
 
@@ -33,13 +34,17 @@ export default function Vaccinations() {
         action={canAdd && <Button icon="plus" onClick={() => setOpen(true)}>Record vaccination</Button>}
       />
       <Card>
-        <Table head={['Pet', 'Vaccine', 'Last given', 'Next due', 'Status', '']} empty={list.length ? '' : 'No vaccination records.'}>
+        <Table head={['Animal', 'Vaccine', 'Last given', 'Next due', 'Status', '']} empty={list.length ? '' : 'No vaccination records.'}>
           {list.map((v) => {
             const d = daysUntil(v.nextDue)
             const [label, tone] = status(d)
+            const animal = c.petOf(v.petId)
             return (
               <tr key={v.id}>
-                <Td className="font-medium">{c.petOf(v.petId).name}</Td>
+                <Td className="font-medium">
+                  {animal.name}
+                  {animal.animalCount > 1 ? ` · ${animal.animalCount} animals` : ''}
+                </Td>
                 <Td>{v.vaccine}</Td>
                 <Td className="whitespace-nowrap text-muted">{fmtDate(v.givenOn)}</Td>
                 <Td className="whitespace-nowrap">{fmtDate(v.nextDue)}</Td>
@@ -58,10 +63,16 @@ export default function Vaccinations() {
       {open && (
         <Modal title="Record vaccination" onClose={() => setOpen(false)}>
           <form onSubmit={save} className="space-y-4">
-            <Field label="Pet">
+            <Field label="Animal">
               <Select value={form.petId} onChange={set('petId')} required>
-                <option value="">Select pet</option>
-                {c.pets.map((p) => <option key={p.id} value={p.id}>{p.name} ({c.ownerOf(p.ownerId)?.name})</option>)}
+                <option value="">Select animal</option>
+                {c.pets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} · {animalSpeciesLabel(p)}
+                    {p.animalCount > 1 ? ` · ${p.animalCount} animals` : ''}
+                    {` (${c.ownerOf(p.ownerId)?.name})`}
+                  </option>
+                ))}
               </Select>
             </Field>
             <Field label="Vaccine"><Input value={form.vaccine} onChange={set('vaccine')} placeholder="e.g. Rabies" required /></Field>

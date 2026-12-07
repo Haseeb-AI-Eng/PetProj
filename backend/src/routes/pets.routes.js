@@ -29,7 +29,7 @@ router.get("/", authenticate, async (req, res) => {
     } else if (!["admin", "receptionist", "veterinarian"].includes(req.user.role)) {
       return res.status(403).json({
         success: false,
-        message: "You do not have permission to view pets"
+        message: "You do not have permission to view animals"
       });
     }
 
@@ -46,7 +46,7 @@ router.get("/", authenticate, async (req, res) => {
     console.error("Get pets error:", error.message);
     res.status(500).json({
       success: false,
-      message: "Failed to fetch pets"
+      message: "Failed to fetch animals"
     });
   }
 });
@@ -77,7 +77,7 @@ router.get("/:id", authenticate, async (req, res) => {
     } else if (!["admin", "receptionist", "veterinarian"].includes(req.user.role)) {
       return res.status(403).json({
         success: false,
-        message: "You do not have permission to view this pet"
+        message: "You do not have permission to view this animal"
       });
     }
 
@@ -86,7 +86,7 @@ router.get("/:id", authenticate, async (req, res) => {
     if (result.rows.length === 0) {
       return res.status(404).json({
         success: false,
-        message: "Pet not found"
+        message: "Animal not found"
       });
     }
 
@@ -98,7 +98,7 @@ router.get("/:id", authenticate, async (req, res) => {
     console.error("Get pet error:", error.message);
     res.status(500).json({
       success: false,
-      message: "Failed to fetch pet"
+      message: "Failed to fetch animal"
     });
   }
 });
@@ -117,13 +117,38 @@ router.post("/", authenticate, async (req, res) => {
     weight,
     color,
     microchip_number,
-    notes
+    notes,
+    species_details,
+    animal_count = 1,
+    health_history,
+    registration_symptoms,
+    registration_diagnosis,
+    registration_treatment
   } = req.body;
 
   if (!owner_id || !name?.trim() || !species?.trim()) {
     return res.status(400).json({
       success: false,
-      message: "Owner ID, pet name and species are required"
+      message: "Owner ID, animal name and species are required"
+    });
+  }
+
+  const parsedAnimalCount = Number(animal_count);
+  if (
+    !Number.isInteger(parsedAnimalCount) ||
+    parsedAnimalCount < 1 ||
+    parsedAnimalCount > 2147483647
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Number of animals must be a positive whole number"
+    });
+  }
+
+  if (species.trim() === "Other" && !species_details?.trim()) {
+    return res.status(400).json({
+      success: false,
+      message: "Describe the other animal or group"
     });
   }
 
@@ -142,7 +167,7 @@ router.post("/", authenticate, async (req, res) => {
     } else if (!["admin", "receptionist"].includes(req.user.role)) {
       return res.status(403).json({
         success: false,
-        message: "You do not have permission to register pets"
+        message: "You do not have permission to register animals"
       });
     }
 
@@ -158,8 +183,10 @@ router.post("/", authenticate, async (req, res) => {
     const result = await pool.query(
       `INSERT INTO pets
         (owner_id, name, species, breed, gender, date_of_birth,
-         weight, color, microchip_number, notes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         weight, color, microchip_number, notes, species_details,
+         animal_count, health_history, registration_symptoms,
+         registration_diagnosis, registration_treatment)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
        RETURNING *`,
       [
         owner_id,
@@ -171,17 +198,36 @@ router.post("/", authenticate, async (req, res) => {
         weight || null,
         color || null,
         microchip_number || null,
-        notes || null
+        notes || null,
+        species_details?.trim() || null,
+        parsedAnimalCount,
+        health_history?.trim() || null,
+        registration_symptoms?.trim() || null,
+        registration_diagnosis?.trim() || null,
+        registration_treatment?.trim() || null
       ]
     );
 
     res.status(201).json({
       success: true,
-      message: "Pet registered successfully",
+      message: "Animal registered successfully",
       pet: result.rows[0]
     });
   } catch (error) {
     console.error("Register pet error:", error.message);
+
+    if (
+      error.code === "42703" &&
+      /(species_details|animal_count|health_history|registration_(symptoms|diagnosis|treatment))/.test(
+        error.message
+      )
+    ) {
+      return res.status(503).json({
+        success: false,
+        message:
+          "Animal registration database fields are missing. Run database/migrations/2026-12-07-animal-groups.sql and database/migrations/2026-12-07-registration-exam-fields.sql, then try again."
+      });
+    }
 
     if (error.code === "23505") {
       return res.status(409).json({
@@ -192,7 +238,7 @@ router.post("/", authenticate, async (req, res) => {
 
     res.status(500).json({
       success: false,
-      message: "Failed to register pet"
+      message: "Failed to register animal"
     });
   }
 });
@@ -214,8 +260,30 @@ router.put(
       weight,
       color,
       microchip_number,
-      notes
+      notes,
+      species_details,
+      animal_count,
+      health_history,
+      registration_symptoms,
+      registration_diagnosis,
+      registration_treatment
     } = req.body;
+
+    const parsedAnimalCount =
+      animal_count === undefined ? null : Number(animal_count);
+    if (
+      parsedAnimalCount !== null &&
+      (
+        !Number.isInteger(parsedAnimalCount) ||
+        parsedAnimalCount < 1 ||
+        parsedAnimalCount > 2147483647
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Number of animals must be a positive whole number"
+      });
+    }
 
     try {
       const result = await pool.query(
@@ -228,8 +296,14 @@ router.put(
           weight = COALESCE($6, weight),
           color = COALESCE($7, color),
           microchip_number = COALESCE($8, microchip_number),
-          notes = COALESCE($9, notes)
-         WHERE id = $10 AND is_active = TRUE
+          notes = COALESCE($9, notes),
+          species_details = COALESCE($10, species_details),
+          animal_count = COALESCE($11, animal_count),
+          health_history = COALESCE($12, health_history),
+          registration_symptoms = COALESCE($13, registration_symptoms),
+          registration_diagnosis = COALESCE($14, registration_diagnosis),
+          registration_treatment = COALESCE($15, registration_treatment)
+         WHERE id = $16 AND is_active = TRUE
          RETURNING *`,
         [
           name ?? null,
@@ -241,6 +315,12 @@ router.put(
           color ?? null,
           microchip_number ?? null,
           notes ?? null,
+          species_details ?? null,
+          parsedAnimalCount,
+          health_history ?? null,
+          registration_symptoms ?? null,
+          registration_diagnosis ?? null,
+          registration_treatment ?? null,
           req.params.id
         ]
       );
@@ -248,13 +328,13 @@ router.put(
       if (result.rows.length === 0) {
         return res.status(404).json({
           success: false,
-          message: "Active pet not found"
+          message: "Active animal not found"
         });
       }
 
       res.json({
         success: true,
-        message: "Pet updated successfully",
+        message: "Animal updated successfully",
         pet: result.rows[0]
       });
     } catch (error) {
@@ -269,7 +349,7 @@ router.put(
 
       res.status(500).json({
         success: false,
-        message: "Failed to update pet"
+        message: "Failed to update animal"
       });
     }
   }
@@ -293,19 +373,19 @@ router.delete(
       if (result.rows.length === 0) {
         return res.status(404).json({
           success: false,
-          message: "Active pet not found"
+          message: "Active animal not found"
         });
       }
 
       res.json({
         success: true,
-        message: "Pet deactivated successfully"
+        message: "Animal deactivated successfully"
       });
     } catch (error) {
       console.error("Deactivate pet error:", error.message);
       res.status(500).json({
         success: false,
-        message: "Failed to deactivate pet"
+        message: "Failed to deactivate animal"
       });
     }
   }

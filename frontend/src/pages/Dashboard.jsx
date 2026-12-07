@@ -12,6 +12,7 @@ import {
 } from '../components/ui'
 
 import { monthlyRevenue } from '../data/mock'
+import { animalSpeciesLabel, countAnimals } from '../data/petOptions'
 import { ageText, daysUntil, fmtDate, money, today } from '../lib/format'
 import { Link } from '../router'
 import { useAuth } from '../store/AuthContext'
@@ -61,7 +62,7 @@ export default function Dashboard() {
         title={`Welcome, ${user?.name || 'User'}`}
         subtitle={
           isOwner
-            ? 'Your pets, appointments and vaccinations at a glance.'
+            ? 'Your animals, appointments and vaccinations at a glance.'
             : 'Here is what is happening at the clinic today.'
         }
       />
@@ -69,7 +70,7 @@ export default function Dashboard() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {isOwner ? (
           <>
-            <StatCard label="My pets" value={c.pets.length} />
+            <StatCard label="My animals" value={countAnimals(c.pets)} />
 
             <StatCard
               label="Upcoming visits"
@@ -100,8 +101,8 @@ export default function Dashboard() {
             />
 
             <StatCard
-              label="Registered pets"
-              value={c.pets.length}
+              label="Registered animals"
+              value={countAnimals(c.pets)}
               hint={`${c.owners.length} owners`}
             />
 
@@ -134,7 +135,7 @@ export default function Dashboard() {
           />
 
           <Table
-            head={['Time', 'Pet', 'Doctor', 'Reason', 'Status']}
+            head={['Time', 'Animal', 'Doctor', 'Reason', 'Status']}
             empty={appointmentsToShow.length ? '' : 'No appointments.'}
           >
             {appointmentsToShow.map((a) => {
@@ -160,7 +161,7 @@ export default function Dashboard() {
                       )}
 
                       <span className="font-medium">
-                        {pet?.name || 'Unknown pet'}
+                        {pet?.name || 'Unknown animal'}
                       </span>
                     </div>
                   </Td>
@@ -209,7 +210,7 @@ export default function Dashboard() {
                 >
                   <div>
                     <p className="font-medium">
-                      {pet?.name || 'Unknown pet'}
+                      {pet?.name || 'Unknown animal'}
                       <span className="font-normal text-muted">
                         {' '}· {v.vaccine || 'Vaccine'}
                       </span>
@@ -322,9 +323,10 @@ function OwnerDashboard({ user, clinic, date }) {
               <div className="owner-pet-details">
                 <h2>{pet.name}</h2>
                 <p>
-                  {[pet.species, pet.breed, pet.dob ? ageText(pet.dob) : null, pet.gender, pet.weight ? `${pet.weight} kg` : null]
+                  {[animalSpeciesLabel(pet), pet.breed, pet.dob ? ageText(pet.dob) : null, pet.gender, pet.weight ? `${pet.weight} kg` : null]
                     .filter(Boolean)
                     .join(', ')}
+                  {pet.animalCount > 1 ? ` · Group of ${pet.animalCount}` : ''}
                 </p>
                 <div className="owner-chip-row">
                   <span className="owner-chip owner-chip-green">
@@ -334,9 +336,9 @@ function OwnerDashboard({ user, clinic, date }) {
                         ? 'Vaccinations current'
                         : 'Health records'}
                   </span>
-                  {clinic.pets.length > 1 && (
+                  {countAnimals(clinic.pets) > (Number(pet.animalCount) || 1) && (
                     <Link to="/pets" className="owner-chip owner-chip-amber">
-                      +{clinic.pets.length - 1} more {clinic.pets.length === 2 ? 'animal' : 'animals'}
+                      +{countAnimals(clinic.pets) - (Number(pet.animalCount) || 1)} more animals
                     </Link>
                   )}
                 </div>

@@ -1,4 +1,6 @@
 const express = require("express");
+require("dotenv").config();
+
 const ownersRoutes = require("./routes/owners.routes");
 const petsRoutes = require("./routes/pets.routes");
 const appointmentsRoutes = require("./routes/appointments.routes");
@@ -14,7 +16,6 @@ const authRoutes = require("./routes/auth.routes");
 const aiAssistantRoutes = require("./routes/ai-assistant.routes");
 const veterinariansRoutes = require("./routes/veterinarians.routes");
 const cors = require("cors");
-require("dotenv").config();
 
 const pool = require("./db");
 

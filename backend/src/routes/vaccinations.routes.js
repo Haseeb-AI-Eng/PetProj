@@ -93,7 +93,7 @@ router.post("/", async (req, res) => {
     if (pet.rows.length === 0) {
       return res.status(400).json({
         success: false,
-        message: "Active pet not found"
+        message: "Active animal not found"
       });
     }
 
@@ -180,7 +180,7 @@ router.put("/:id", async (req, res) => {
     if (pet.rows.length === 0) {
       return res.status(400).json({
         success: false,
-        message: "Active pet not found"
+        message: "Active animal not found"
       });
     }
 

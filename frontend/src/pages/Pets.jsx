@@ -11,9 +11,15 @@ import {
   SearchInput,
   Select,
   Notice,
+  Textarea,
 } from '../components/ui'
 import { ageText } from '../lib/format'
-import { PET_BREEDS, PET_SPECIES } from '../data/petOptions'
+import {
+  animalSpeciesLabel,
+  countAnimals,
+  PET_BREEDS,
+  PET_SPECIES,
+} from '../data/petOptions'
 import { Link } from '../router'
 import { useAuth } from '../store/AuthContext'
 import { useScoped } from '../store/useScoped'
@@ -32,22 +38,35 @@ export default function Pets() {
     ownerId: user.role === 'owner' ? user.ownerId : '',
     name: '',
     species: 'Dog',
+    speciesDetails: '',
+    animalCount: '1',
     breed: '',
     gender: 'Male',
     dob: '',
     weight: '',
+    registrationSymptoms: '',
+    registrationDiagnosis: '',
+    registrationTreatment: '',
+    registrationNotes: '',
   }
 
   const [form, setForm] = useState(blank)
 
   const set = (k) => (e) =>
-    setForm((prev) => ({ ...prev, [k]: e.target.value }))
+    setForm((prev) => ({
+      ...prev,
+      [k]: e.target.value,
+      ...(k === 'species' ? { speciesDetails: '', breed: '' } : {}),
+    }))
 
+  const availableSpecies = [...new Set(c.pets.map((animal) => animal.species))]
   const list = c.pets.filter(
     (p) =>
       (species === 'All' || p.species === species) &&
       (
         p.name +
+        p.species +
+        p.speciesDetails +
         p.breed +
         (c.ownerOf(p.ownerId)?.name || p.ownerName || '')
       )
@@ -69,13 +88,14 @@ export default function Pets() {
     try {
       await c.addPet({
         ...form,
-        weight: Number(form.weight),
+        weight: form.weight ? Number(form.weight) : null,
+        animalCount: Number(form.animalCount),
       })
 
       setForm(blank)
       setOpen(false)
     } catch (err) {
-      setError(err.message || 'Failed to register pet.')
+      setError(err.message || 'Failed to register animal.')
     } finally {
       setSaving(false)
     }
@@ -84,8 +104,8 @@ export default function Pets() {
   return (
     <>
       <PageHeader
-        title={user.role === 'owner' ? 'My pets' : 'Pets'}
-        subtitle={`${c.pets.length} registered`}
+        title={user.role === 'owner' ? 'My animals' : 'Animals'}
+        subtitle={`${countAnimals(c.pets)} animals registered`}
         action={
           user.role !== 'doctor' && (
             <Button
@@ -96,7 +116,7 @@ export default function Pets() {
                 setOpen(true)
               }}
             >
-              Add pet
+              Add animal
             </Button>
           )
         }
@@ -112,11 +132,11 @@ export default function Pets() {
         <SearchInput
           value={q}
           onChange={setQ}
-          placeholder="Search by pet, breed or owner"
+          placeholder="Search by animal, breed or owner"
         />
 
         <div className="flex gap-1.5">
-          {['All', ...PET_SPECIES].map((s) => (
+          {['All', ...availableSpecies].map((s) => (
             <button
               key={s}
               onClick={() => setSpecies(s)}
@@ -142,7 +162,10 @@ export default function Pets() {
                 <div className="min-w-0">
                   <p className="font-semibold">{p.name}</p>
                   <p className="truncate text-sm text-muted">
-                    {p.breed} · {p.species}
+                    {[p.breed, animalSpeciesLabel(p)]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    {p.animalCount > 1 ? ` · ${p.animalCount} animals` : ''}
                   </p>
                 </div>
               </div>
@@ -155,7 +178,7 @@ export default function Pets() {
 
                 <div>
                   <dt className="text-xs text-muted">Weight</dt>
-                  <dd className="font-medium">{p.weight} kg</dd>
+                  <dd className="font-medium">{p.weight ? `${p.weight} kg` : '—'}</dd>
                 </div>
 
                 <div>
@@ -174,12 +197,12 @@ export default function Pets() {
 
       {!list.length && (
         <p className="py-12 text-center text-sm text-muted">
-          {c.loading ? 'Loading pets...' : 'No pets found.'}
+          {c.loading ? 'Loading animals...' : 'No animals found.'}
         </p>
       )}
 
       {open && (
-        <Modal title="Add pet" onClose={() => setOpen(false)}>
+        <Modal title="Add animal" onClose={() => setOpen(false)}>
           <form onSubmit={save} className="space-y-4">
             {user.role !== 'owner' && (
               <Field label="Owner">
@@ -198,30 +221,56 @@ export default function Pets() {
               </Field>
             )}
 
-            <Field label="Pet name">
+            <Field label="Animal or group name">
               <Input
                 value={form.name}
                 onChange={set('name')}
+                placeholder="e.g. Bella or Farm flock"
                 required
               />
             </Field>
 
             <div className="grid grid-cols-2 gap-3">
               <Field label="Species">
-                <Select value={form.species} onChange={set('species')}>
+                <Select value={form.species} onChange={set('species')} required>
                   {PET_SPECIES.map((s) => (
-                    <option key={s}>{s}</option>
+                    <option key={s} value={s}>
+                      {s === 'Other' ? 'Other (describe)' : s}
+                    </option>
                   ))}
                 </Select>
+              </Field>
+
+              <Field label="Number of animals">
+                <Input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={form.animalCount}
+                  onChange={set('animalCount')}
+                  required
+                />
               </Field>
 
               <Field label="Gender">
                 <Select value={form.gender} onChange={set('gender')}>
                   <option>Male</option>
                   <option>Female</option>
+                  <option>Mixed / unknown</option>
                 </Select>
               </Field>
             </div>
+
+            {form.species === 'Other' && (
+              <Field label="Describe the animal or group">
+                <Input
+                  value={form.speciesDetails}
+                  onChange={set('speciesDetails')}
+                  placeholder="e.g. poultry flock of laying hens"
+                  required
+                />
+              </Field>
+            )}
 
             <Field label="Breed (optional)">
               <Input
@@ -238,26 +287,60 @@ export default function Pets() {
             </Field>
 
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Date of birth">
+              <Field label="Date of birth (optional for groups)">
                 <Input
                   type="date"
                   value={form.dob}
                   onChange={set('dob')}
-                  required
+                  required={Number(form.animalCount) === 1}
                 />
               </Field>
 
-              <Field label="Weight (kg)">
+              <Field label="Weight per animal (kg, optional for groups)">
                 <Input
                   type="number"
                   step="0.1"
                   min="0"
                   value={form.weight}
                   onChange={set('weight')}
-                  required
+                  required={Number(form.animalCount) === 1}
                 />
               </Field>
             </div>
+
+            <Field label="Symptoms (optional)">
+              <Textarea
+                value={form.registrationSymptoms}
+                onChange={set('registrationSymptoms')}
+                placeholder="Current symptoms or flock health concerns"
+                rows={3}
+              />
+            </Field>
+
+            <Field label="Diagnosis (optional)">
+              <Textarea
+                value={form.registrationDiagnosis}
+                onChange={set('registrationDiagnosis')}
+                rows={2}
+              />
+            </Field>
+
+            <Field label="Treatment (optional)">
+              <Textarea
+                value={form.registrationTreatment}
+                onChange={set('registrationTreatment')}
+                rows={3}
+              />
+            </Field>
+
+            <Field label="Notes (optional)">
+              <Textarea
+                value={form.registrationNotes}
+                onChange={set('registrationNotes')}
+                placeholder="Relevant health background, allergies, or additional details"
+                rows={3}
+              />
+            </Field>
 
             {error && <Notice tone="red">{error}</Notice>}
 
@@ -272,7 +355,7 @@ export default function Pets() {
               </Button>
 
               <Button type="submit" disabled={saving}>
-                {saving ? 'Saving...' : 'Save pet'}
+                {saving ? 'Saving...' : 'Save animal'}
               </Button>
             </div>
           </form>

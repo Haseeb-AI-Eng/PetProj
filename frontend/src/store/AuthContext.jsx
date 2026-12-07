@@ -123,5 +123,5 @@ export const ROLE_LABEL = {
   admin: 'Administrator',
   doctor: 'Physician',
   receptionist: 'Receptionist',
-  owner: 'Pet Owner',
+  owner: 'Animal Owner',
 }

@@ -4,13 +4,13 @@ import { Link } from '../router'
 const features = [
   {
     icon: 'paw',
-    title: 'Complete pet profiles',
+    title: 'Complete animal profiles',
     text: 'Keep species, breed, health details and visit history together.',
   },
   {
     icon: 'calendar',
     title: 'Appointments made simple',
-    text: 'Choose a physician, a time that works and the pet who needs care.',
+    text: 'Choose a physician, a time that works and the animal who needs care.',
   },
   {
     icon: 'syringe',
@@ -20,7 +20,7 @@ const features = [
   {
     icon: 'stethoscope',
     title: 'Veterinary support',
-    text: "Keep your physician connected to your pet's health journey.",
+    text: "Keep your physician connected to your animal's health journey.",
   },
 ]
 
@@ -50,7 +50,7 @@ export default function Welcome() {
             </p>
             <h1>Better care for<br />every companion.</h1>
             <p className="welcome-intro">
-              Your pet&apos;s health journey, organized in one calm and
+              Your animal&apos;s health journey, organized in one calm and
               dependable place. Connect care, appointments and records with
               your veterinary team.
             </p>
@@ -67,11 +67,11 @@ export default function Welcome() {
 
             <div className="welcome-trust-note">
               <span className="welcome-trust-icon"><Icon name="check" /></span>
-              <span>For pet owners and veterinary professionals</span>
+              <span>For animal owners and veterinary professionals</span>
             </div>
           </div>
 
-          <div className="welcome-visual" aria-label="Pet care platform preview">
+          <div className="welcome-visual" aria-label="Animal care platform preview">
             <div className="welcome-visual-rings" aria-hidden="true" />
             <div className="welcome-visual-orb welcome-visual-orb-one" aria-hidden="true" />
             <div className="welcome-visual-orb welcome-visual-orb-two" aria-hidden="true" />
@@ -79,7 +79,7 @@ export default function Welcome() {
               <div className="welcome-preview-heading">
                 <span className="welcome-preview-paw"><Icon name="paw" /></span>
                 <div>
-                  <span>Your pet&apos;s care</span>
+                  <span>Your animal&apos;s care</span>
                   <strong>All in one place</strong>
                 </div>
                 <span className="welcome-preview-status">Connected</span>
@@ -117,7 +117,7 @@ export default function Welcome() {
         <section className="welcome-features" aria-labelledby="welcome-features-title">
           <div className="welcome-section-heading">
             <p className="welcome-kicker">Care, connected</p>
-            <h2 id="welcome-features-title">Everything your pet needs, in one place.</h2>
+            <h2 id="welcome-features-title">Everything your animal needs, in one place.</h2>
             <p>Simple tools for the everyday moments and the important ones.</p>
           </div>
 

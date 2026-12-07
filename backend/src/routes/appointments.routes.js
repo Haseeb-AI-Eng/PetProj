@@ -116,7 +116,7 @@ router.post("/", async (req, res) => {
   ) {
     return res.status(400).json({
       success: false,
-      message: "Pet, veterinarian, date and time are required"
+      message: "Animal, veterinarian, date and time are required"
     });
   }
 
@@ -127,7 +127,7 @@ router.post("/", async (req, res) => {
   ) {
     return res.status(400).json({
       success: false,
-      message: "Invalid pet or staff ID"
+      message: "Invalid animal or staff ID"
     });
   }
 
@@ -142,7 +142,7 @@ router.post("/", async (req, res) => {
   }
 
   try {
-    // Check active pet and owner
+    // Check active animal and owner
     const petResult = await pool.query(
       `SELECT p.id
        FROM pets p
@@ -156,7 +156,7 @@ router.post("/", async (req, res) => {
     if (petResult.rows.length === 0) {
       return res.status(404).json({
         success: false,
-        message: "Active pet or owner not found"
+        message: "Active animal or owner not found"
       });
     }
 
@@ -289,7 +289,7 @@ router.put("/:id", async (req, res) => {
   ) {
     return res.status(400).json({
       success: false,
-      message: "Invalid pet or staff ID"
+      message: "Invalid animal or staff ID"
     });
   }
 
@@ -353,7 +353,7 @@ router.put("/:id", async (req, res) => {
       if (petResult.rows.length === 0) {
         return res.status(404).json({
           success: false,
-          message: "Active pet or owner not found"
+          message: "Active animal or owner not found"
         });
       }
     }

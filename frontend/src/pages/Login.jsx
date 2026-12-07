@@ -88,7 +88,7 @@ export default function Login() {
                     </>
                   ) : (
                     <>
-                      <option value="owner">Pet owner</option>
+                      <option value="owner">Animal owner</option>
                       <option value="doctor">Physician</option>
                     </>
                   )}
