@@ -1,3 +1,4 @@
+
 import AppLayout from './layouts/AppLayout'
 import Appointments from './pages/Appointments'
 import Billing from './pages/Billing'
@@ -10,6 +11,8 @@ import Owners from './pages/Owners'
 import PetDetail from './pages/PetDetail'
 import Pets from './pages/Pets'
 import Vaccinations from './pages/Vaccinations'
+import Staff from './pages/Staff'
+
 import { matchRoute, navigate, usePath } from './router'
 import { AuthProvider, NAV_BY_ROLE, useAuth } from './store/AuthContext'
 import { ClinicProvider } from './store/ClinicContext'
@@ -24,13 +27,16 @@ const routes = [
   { path: '/consultation/:id', section: 'appointments', roles: ['doctor'], render: ({ id }) => <Consultation id={id} /> },
   { path: '/billing', section: 'billing', render: () => <Billing /> },
   { path: '/vaccinations', section: 'vaccinations', render: () => <Vaccinations /> },
+
+  // Admin-only Staff Management
+  { path: '/staff', section: 'staff', roles: ['admin'], render: () => <Staff /> },
 ]
 
 function Router() {
   const path = usePath()
   const { user } = useAuth()
 
-    if (!user) {
+  if (!user) {
     if (path === '/login') return <Login />
     if (path === '/register') return <Register />
     if (path !== '/') queueMicrotask(() => navigate('/'))
@@ -43,7 +49,11 @@ function Router() {
   }
 
   const hit = matchRoute(routes, path)
-  const allowed = hit && NAV_BY_ROLE[user.role].includes(hit.route.section) && (!hit.route.roles || hit.route.roles.includes(user.role))
+
+  const allowed =
+    hit &&
+    NAV_BY_ROLE[user.role]?.includes(hit.route.section) &&
+    (!hit.route.roles || hit.route.roles.includes(user.role))
 
   return (
     <AppLayout path={path}>
@@ -52,7 +62,9 @@ function Router() {
       ) : (
         <div className="py-20 text-center">
           <h1 className="text-xl font-semibold">Page not available</h1>
-          <p className="mt-2 text-sm text-muted">This page does not exist or your role cannot open it.</p>
+          <p className="mt-2 text-sm text-muted">
+            This page does not exist or your role cannot open it.
+          </p>
         </div>
       )}
     </AppLayout>

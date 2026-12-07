@@ -1,46 +1,131 @@
+
 import { createContext, useContext, useState } from 'react'
+import { apiRequest } from '../services/api'
 
 const Ctx = createContext(null)
-const KEY = 'petclinic_user'
 
-const load = () => {
+const USER_KEY = 'petclinic_user'
+const TOKEN_KEY = 'petclinic_token'
+
+const loadUser = () => {
   try {
-    return JSON.parse(localStorage.getItem(KEY))
+    return JSON.parse(localStorage.getItem(USER_KEY))
   } catch {
     return null
   }
 }
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(load)
+  const [user, setUser] = useState(loadUser)
 
-  const login = (u) => {
-    setUser(u)
+  // Save user and token after successful login
+  const login = (newUser, token) => {
+    setUser(newUser)
+
     try {
-      localStorage.setItem(KEY, JSON.stringify(u))
-    } catch {
-      /* storage unavailable, keep in memory */
+      localStorage.setItem(USER_KEY, JSON.stringify(newUser))
+
+      if (token) {
+        localStorage.setItem(TOKEN_KEY, token)
+      }
+    } catch (error) {
+      console.error('Session storage error:', error)
     }
   }
+
+  // Login through backend API with selected role
+  const loginWithCredentials = async (email, password, expectedRole) => {
+    const data = await apiRequest('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        email,
+        password,
+        expectedRole,
+      }),
+    })
+
+    login(data.user, data.token)
+    return data
+  }
+
+  // Register a new pet owner through backend API
+  const registerOwner = async (formData) => {
+    const data = await apiRequest('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(formData),
+    })
+
+    login(data.user, data.token)
+    return data
+  }
+
   const logout = () => {
     setUser(null)
+
     try {
-      localStorage.removeItem(KEY)
-    } catch {
-      /* ignore */
+      localStorage.removeItem(USER_KEY)
+      localStorage.removeItem(TOKEN_KEY)
+    } catch (error) {
+      console.error('Logout storage error:', error)
     }
   }
-  return <Ctx.Provider value={{ user, login, logout }}>{children}</Ctx.Provider>
+
+  return (
+    <Ctx.Provider
+      value={{
+        user,
+        login,
+        loginWithCredentials,
+        registerOwner,
+        logout,
+      }}
+    >
+      {children}
+    </Ctx.Provider>
+  )
 }
 
 export const useAuth = () => useContext(Ctx)
 
-// Which sidebar pages each role can open.
 export const NAV_BY_ROLE = {
-  admin: ['dashboard', 'owners', 'pets', 'appointments', 'billing', 'vaccinations'],
-  doctor: ['dashboard', 'appointments', 'pets', 'vaccinations'],
-  receptionist: ['dashboard', 'owners', 'pets', 'appointments', 'billing', 'vaccinations'],
-  owner: ['dashboard', 'pets', 'appointments', 'billing', 'vaccinations'],
+  admin: [
+    'dashboard',
+    'owners',
+    'pets',
+    'appointments',
+    'billing',
+    'vaccinations',
+    'staff',
+  ],
+
+  doctor: [
+    'dashboard',
+    'appointments',
+    'pets',
+    'vaccinations',
+  ],
+
+  receptionist: [
+    'dashboard',
+    'owners',
+    'pets',
+    'appointments',
+    'billing',
+    'vaccinations',
+  ],
+
+  owner: [
+    'dashboard',
+    'pets',
+    'appointments',
+    'billing',
+    'vaccinations',
+  ],
 }
 
-export const ROLE_LABEL = { admin: 'Administrator', doctor: 'Veterinarian', receptionist: 'Receptionist', owner: 'Pet Owner' }
+export const ROLE_LABEL = {
+  admin: 'Administrator',
+  doctor: 'Veterinarian',
+  receptionist: 'Receptionist',
+  owner: 'Pet Owner',
+}

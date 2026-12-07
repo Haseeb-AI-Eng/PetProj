@@ -1,108 +1,814 @@
-import { createContext, useCallback, useContext, useState } from 'react'
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
+
 import { seed } from '../data/mock'
 import { today } from '../lib/format'
+import { apiRequest } from '../services/api'
+import { useAuth } from './AuthContext'
 
 const Ctx = createContext(null)
-let counter = 100
-const nextId = (p) => `${p}${++counter}`
+
+// DATABASE DATA NORMALIZERS
+
+const normalizeOwner = (o) => ({
+  id: String(o.id),
+  userId: String(o.user_id ?? ''),
+  name: o.full_name ?? o.name ?? '',
+  phone: o.phone ?? '',
+  email: o.email ?? '',
+  address: o.address ?? '',
+  city: o.city ?? '',
+  emergencyContact: o.emergency_contact ?? '',
+})
+
+const normalizePet = (p) => ({
+  id: String(p.id),
+  ownerId: String(p.owner_id),
+  name: p.name ?? '',
+  species: p.species ?? '',
+  breed: p.breed ?? '',
+  gender: p.gender ?? '',
+  dob: p.date_of_birth
+    ? String(p.date_of_birth).slice(0, 10)
+    : '',
+  weight: Number(p.weight ?? 0),
+  color: p.color ?? '',
+  microchipNumber: p.microchip_number ?? '',
+  notes: p.notes ?? '',
+  ownerName: p.owner_name ?? '',
+  ownerPhone: p.owner_phone ?? '',
+})
+
+// DOCTOR NORMALIZER
+
+const normalizeDoctor = (doctor) => ({
+  id: String(doctor.id),
+  name: doctor.full_name ?? '',
+  specialization:
+    doctor.specialization ?? 'General Practice',
+  email: doctor.email ?? '',
+  phone: doctor.phone ?? '',
+})
+
+const normalizeAppointment = (a) => ({
+  id: String(a.id),
+  petId: String(a.pet_id),
+  doctorId: String(a.veterinarian_id),
+  receptionistId: a.receptionist_id
+    ? String(a.receptionist_id)
+    : '',
+  date: String(a.appointment_date).slice(0, 10),
+  time: String(a.appointment_time).slice(0, 5),
+  reason: a.reason ?? '',
+  status: ({
+    scheduled: 'Pending',
+    confirmed: 'Confirmed',
+    completed: 'Completed',
+    cancelled: 'Cancelled',
+    no_show: 'No Show',
+  })[String(a.status).toLowerCase()] ?? a.status,
+  petName: a.pet_name ?? '',
+  doctorName: a.veterinarian_name ?? '',
+  receptionistName: a.receptionist_name ?? '',
+})
+
+// VACCINATION NORMALIZER
+
+const normalizeVaccination = (v) => ({
+  id: String(v.id),
+  petId: String(v.pet_id),
+  vaccine: v.vaccine_name ?? '',
+  date: v.vaccination_date
+    ? String(v.vaccination_date).slice(0, 10)
+    : '',
+  nextDue: v.next_due_date
+    ? String(v.next_due_date).slice(0, 10)
+    : '',
+  veterinarianId: v.veterinarian_id
+    ? String(v.veterinarian_id)
+    : '',
+  petName: v.pet_name ?? '',
+  veterinarianName: v.veterinarian_name ?? '',
+  notes: v.notes ?? '',
+  reminded: false,
+})
+
+// INVOICE NORMALIZER
+
+const normalizeInvoice = (invoice, payments = []) => {
+  const invoicePayments = payments.filter(
+    (payment) =>
+      String(payment.invoice_id) === String(invoice.id)
+  )
+
+  const paid = invoicePayments.reduce(
+    (total, payment) =>
+      total + Number(payment.amount || 0),
+    0
+  )
+
+  return {
+    id: String(invoice.id),
+    invoiceNumber:
+      invoice.invoice_number ?? String(invoice.id),
+    ownerId: String(invoice.owner_id ?? ''),
+    ownerName: invoice.owner_name ?? '',
+    petId: invoice.pet_id
+      ? String(invoice.pet_id)
+      : '',
+    petName: invoice.pet_name ?? '',
+    appointmentId: invoice.appointment_id
+      ? String(invoice.appointment_id)
+      : '',
+    date: invoice.invoice_date
+      ? String(invoice.invoice_date).slice(0, 10)
+      : '',
+    dueDate: invoice.due_date
+      ? String(invoice.due_date).slice(0, 10)
+      : '',
+    totalAmount: Number(invoice.total_amount ?? 0),
+    paid,
+    items: (invoice.items || []).map((item) => ({
+      id: String(item.id ?? ''),
+      description: item.description ?? '',
+      qty: Number(item.quantity ?? 0),
+      price: Number(item.unit_price ?? 0),
+    })),
+  }
+}
+
+// PAYMENT NORMALIZER
+
+const normalizePayment = (payment) => ({
+  id: String(payment.id),
+  invoiceId: String(payment.invoice_id),
+  receivedBy: payment.received_by
+    ? String(payment.received_by)
+    : '',
+  amount: Number(payment.amount ?? 0),
+  paymentMethod: payment.payment_method ?? '',
+  transactionReference:
+    payment.transaction_reference ?? '',
+  date: payment.payment_date ?? '',
+  notes: payment.notes ?? '',
+})
+
+// APPOINTMENT STATUS MAPPING
+
+const appointmentStatusToDatabase = {
+  Pending: 'scheduled',
+  Confirmed: 'confirmed',
+  Completed: 'completed',
+  Cancelled: 'cancelled',
+  'No Show': 'no_show',
+}
 
 export function ClinicProvider({ children }) {
-  const [owners, setOwners] = useState(seed.owners)
-  const [pets, setPets] = useState(seed.pets)
-  const [doctors] = useState(seed.doctors)
-  const [appointments, setAppointments] = useState(seed.appointments)
+  const { user } = useAuth()
+
+  const [owners, setOwners] = useState([])
+  const [pets, setPets] = useState([])
+  const [doctors, setDoctors] = useState([])
+
+  const [appointments, setAppointments] = useState(
+    seed.appointments
+  )
+
   const [records, setRecords] = useState(seed.records)
-  const [invoices, setInvoices] = useState(seed.invoices)
-  const [vaccinations, setVaccinations] = useState(seed.vaccinations)
+  const [invoices, setInvoices] = useState([])
+  const [payments, setPayments] = useState([])
+  const [vaccinations, setVaccinations] = useState([])
   const [aiLog, setAiLog] = useState([])
 
-  const addOwner = useCallback((o) => {
-    const owner = { id: nextId('o'), ...o }
-    setOwners((l) => [owner, ...l])
+  const [loading, setLoading] = useState(false)
+  const [apiError, setApiError] = useState('')
+
+  const requestId = useRef(0)
+
+  // LOAD DATABASE DATA INDEPENDENTLY
+
+  const loadClinicData = useCallback(async () => {
+    const currentRequest = ++requestId.current
+
+    if (!user) {
+      setOwners([])
+      setPets([])
+      setDoctors([])
+      setAppointments([])
+      setInvoices([])
+      setPayments([])
+      setVaccinations([])
+      setApiError('')
+      setLoading(false)
+      return
+    }
+
+    setLoading(true)
+    setApiError('')
+
+    const endpoints = [
+      { key: 'owners', url: '/owners' },
+      { key: 'pets', url: '/pets' },
+      { key: 'appointments', url: '/appointments' },
+      { key: 'vaccinations', url: '/vaccinations' },
+      { key: 'invoices', url: '/invoices' },
+      { key: 'payments', url: '/payments' },
+      { key: 'doctors', url: '/veterinarians' },
+    ]
+
+    try {
+      const results = await Promise.allSettled(
+        endpoints.map((endpoint) =>
+          apiRequest(endpoint.url)
+        )
+      )
+
+      if (currentRequest !== requestId.current) return
+
+      const data = {}
+
+      results.forEach((result, index) => {
+        const key = endpoints[index].key
+
+        if (result.status === 'fulfilled') {
+          data[key] = result.value
+        } else {
+          console.error(
+            `Failed to load ${key}:`,
+            result.reason
+          )
+        }
+      })
+
+      // OWNERS
+
+      if (data.owners) {
+        setOwners(
+          (data.owners.owners || []).map(normalizeOwner)
+        )
+      }
+
+      // PETS
+
+      if (data.pets) {
+        setPets(
+          (data.pets.pets || []).map(normalizePet)
+        )
+      }
+
+      // DOCTORS
+
+      if (data.doctors) {
+        const doctorList =
+          data.doctors.veterinarians || []
+
+        console.log('Loaded veterinarians:', doctorList)
+
+        setDoctors(
+          doctorList.map(normalizeDoctor)
+        )
+      }
+
+      // APPOINTMENTS
+
+      if (data.appointments) {
+        setAppointments(
+          (data.appointments.appointments || []).map(
+            normalizeAppointment
+          )
+        )
+      }
+
+      // VACCINATIONS
+
+      if (data.vaccinations) {
+        setVaccinations(
+          (data.vaccinations.vaccinations || []).map(
+            normalizeVaccination
+          )
+        )
+      }
+
+      // PAYMENTS
+
+      let rawPayments = []
+
+      if (data.payments) {
+        rawPayments = Array.isArray(data.payments)
+          ? data.payments
+          : data.payments.payments || []
+
+        setPayments(
+          rawPayments.map(normalizePayment)
+        )
+      }
+
+      // INVOICES
+
+      if (data.invoices) {
+        setInvoices(
+          (data.invoices.invoices || []).map((invoice) =>
+            normalizeInvoice(invoice, rawPayments)
+          )
+        )
+      }
+
+      const failed = results.filter(
+        (result) => result.status === 'rejected'
+      )
+
+      if (failed.length > 0) {
+        setApiError(
+          `${failed.length} section(s) could not be loaded. Check the browser console.`
+        )
+      }
+    } catch (error) {
+      console.error('Load clinic data error:', error)
+
+      setApiError(
+        error.message || 'Failed to load clinic data'
+      )
+    } finally {
+      if (currentRequest === requestId.current) {
+        setLoading(false)
+      }
+    }
+  }, [user?.id, user?.role, user?.ownerId])
+
+  useEffect(() => {
+    loadClinicData()
+
+    return () => {
+      requestId.current += 1
+    }
+  }, [loadClinicData])
+
+  // CREATE OWNER
+
+  const addOwner = useCallback(async (o) => {
+    const result = await apiRequest('/owners', {
+      method: 'POST',
+      body: JSON.stringify({
+        full_name: o.name.trim(),
+        email: o.email.trim(),
+        password: o.password,
+        phone: o.phone.trim(),
+        address: o.address?.trim() || '',
+      }),
+    })
+
+    const owner = normalizeOwner({
+      ...result.owner,
+      full_name: result.user?.full_name ?? o.name,
+      email: result.user?.email ?? o.email,
+      phone: result.user?.phone ?? o.phone,
+    })
+
+    setOwners((list) => [owner, ...list])
+
     return owner
   }, [])
 
-  const addPet = useCallback((p) => {
-    const pet = { id: nextId('p'), ...p }
-    setPets((l) => [pet, ...l])
+  // CREATE PET
+
+  const addPet = useCallback(async (p) => {
+    const result = await apiRequest('/pets', {
+      method: 'POST',
+      body: JSON.stringify({
+        owner_id: Number(p.ownerId),
+        name: p.name.trim(),
+        species: p.species,
+        breed: p.breed || '',
+        gender: p.gender,
+        date_of_birth: p.dob || null,
+        weight: p.weight || null,
+        color: p.color || '',
+        microchip_number: p.microchipNumber || '',
+        notes: p.notes || '',
+      }),
+    })
+
+    const pet = normalizePet(result.pet)
+
+    setPets((list) => [pet, ...list])
+
     return pet
   }, [])
 
+  // APPOINTMENT SLOT CHECK
+
   const isSlotTaken = useCallback(
     (doctorId, date, time) =>
-      appointments.some((a) => a.doctorId === doctorId && a.date === date && a.time === time && a.status !== 'Cancelled'),
-    [appointments],
+      appointments.some(
+        (a) =>
+          String(a.doctorId) === String(doctorId) &&
+          a.date === date &&
+          a.time === time &&
+          ['Pending', 'Confirmed'].includes(a.status)
+      ),
+    [appointments]
   )
+
+  // BOOK APPOINTMENT IN DATABASE
 
   const bookAppointment = useCallback(
-    (a) => {
-      if (a.date < today()) return { ok: false, error: 'Past dates cannot be booked.' }
-      if (isSlotTaken(a.doctorId, a.date, a.time)) return { ok: false, error: 'That slot is already booked for this doctor.' }
-      setAppointments((l) => [{ id: nextId('a'), status: 'Pending', ...a }, ...l])
-      return { ok: true }
+    async (a) => {
+      console.log('Appointment form received:', a)
+
+      const petId = String(
+        a?.petId ?? a?.pet_id ?? ''
+      ).trim()
+
+      const doctorId = String(
+        a?.doctorId ??
+        a?.veterinarianId ??
+        a?.veterinarian_id ??
+        ''
+      ).trim()
+
+      const appointmentDate = String(
+        a?.date ?? a?.appointment_date ?? ''
+      ).trim()
+
+      const appointmentTime = String(
+        a?.time ?? a?.appointment_time ?? ''
+      ).trim()
+
+      const reason = String(a?.reason ?? '').trim()
+
+      if (
+        !petId ||
+        !doctorId ||
+        !appointmentDate ||
+        !appointmentTime
+      ) {
+        return {
+          ok: false,
+          error:
+            'Please select a pet, veterinarian, date, and time slot.',
+        }
+      }
+
+      if (!/^\d+$/.test(petId) || Number(petId) <= 0) {
+        return {
+          ok: false,
+          error: 'Please select a valid pet.',
+        }
+      }
+
+      if (
+        !/^\d+$/.test(doctorId) ||
+        Number(doctorId) <= 0
+      ) {
+        return {
+          ok: false,
+          error: 'Please select a valid veterinarian.',
+        }
+      }
+
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(appointmentDate)) {
+        return {
+          ok: false,
+          error: 'Please select a valid appointment date.',
+        }
+      }
+
+      const normalizedTime =
+        /^\d{2}:\d{2}$/.test(appointmentTime)
+          ? `${appointmentTime}:00`
+          : appointmentTime
+
+      if (!/^\d{2}:\d{2}:\d{2}$/.test(normalizedTime)) {
+        return {
+          ok: false,
+          error: 'Please select a valid appointment time.',
+        }
+      }
+
+      if (appointmentDate < today()) {
+        return {
+          ok: false,
+          error: 'Past dates cannot be booked.',
+        }
+      }
+
+      if (
+        isSlotTaken(
+          doctorId,
+          appointmentDate,
+          normalizedTime.slice(0, 5)
+        )
+      ) {
+        return {
+          ok: false,
+          error:
+            'That slot is already booked for this doctor.',
+        }
+      }
+
+      const payload = {
+        pet_id: Number(petId),
+        veterinarian_id: Number(doctorId),
+        receptionist_id:
+          user?.role === 'receptionist' && user?.id
+            ? Number(user.id)
+            : null,
+        appointment_date: appointmentDate,
+        appointment_time: normalizedTime,
+        reason: reason || '',
+      }
+
+      console.log('Final appointment payload:', payload)
+
+      try {
+        const result = await apiRequest('/appointments', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        })
+
+        if (!result?.appointment) {
+          return {
+            ok: false,
+            error:
+              result?.message ||
+              'The server did not return the booked appointment.',
+          }
+        }
+
+        const appointment = normalizeAppointment(
+          result.appointment
+        )
+
+        setAppointments((list) => [
+          appointment,
+          ...list,
+        ])
+
+        return {
+          ok: true,
+          appointment,
+        }
+      } catch (error) {
+        console.error('Book appointment API error:', error)
+
+        return {
+          ok: false,
+          error:
+            error.message || 'Failed to book appointment.',
+        }
+      }
     },
-    [isSlotTaken],
+    [isSlotTaken, user?.id, user?.role]
   )
 
-  const setAppointmentStatus = useCallback((id, status) => {
-    setAppointments((l) => l.map((a) => (a.id === id ? { ...a, status } : a)))
-  }, [])
+  // UPDATE APPOINTMENT STATUS IN DATABASE
+
+  const setAppointmentStatus = useCallback(
+    async (id, status) => {
+      const databaseStatus =
+        appointmentStatusToDatabase[status] || status
+
+      try {
+        const result = await apiRequest(
+          `/appointments/${id}`,
+          {
+            method: 'PUT',
+            body: JSON.stringify({
+              status: databaseStatus,
+            }),
+          }
+        )
+
+        const updatedAppointment = normalizeAppointment(
+          result.appointment
+        )
+
+        setAppointments((list) =>
+          list.map((a) =>
+            String(a.id) === String(id)
+              ? updatedAppointment
+              : a
+          )
+        )
+
+        return { ok: true }
+      } catch (error) {
+        return {
+          ok: false,
+          error:
+            error.message ||
+            'Failed to update appointment.',
+        }
+      }
+    },
+    []
+  )
+
+  // CONSULTATION (RECORDS CURRENTLY LOCAL)
 
   const saveConsultation = useCallback(
     ({ appointment, form, prescriptions, ai }) => {
-      setRecords((l) => [
+      setRecords((list) => [
         {
-          id: nextId('r'), appointmentId: appointment.id, petId: appointment.petId, doctorId: appointment.doctorId,
-          date: appointment.date, ...form, prescriptions,
+          id: `r${Date.now()}`,
+          appointmentId: appointment.id,
+          petId: appointment.petId,
+          doctorId: appointment.doctorId,
+          date: appointment.date,
+          ...form,
+          prescriptions,
         },
-        ...l,
+        ...list,
       ])
-      setAppointmentStatus(appointment.id, 'Completed')
-      setInvoices((l) =>
-        l.some((i) => i.appointmentId === appointment.id)
-          ? l
-          : [
-              {
-                id: nextId('i'), appointmentId: appointment.id, petId: appointment.petId, date: appointment.date, paid: 0,
-                items: [{ description: 'Consultation fee', qty: 1, price: 2500 }],
-              },
-              ...l,
-            ],
+
+      setAppointmentStatus(
+        appointment.id,
+        'Completed'
       )
-      if (ai) setAiLog((l) => [{ id: nextId('l'), petId: appointment.petId, date: appointment.date, ...ai }, ...l])
+
+      if (ai) {
+        setAiLog((list) => [
+          {
+            id: `l${Date.now()}`,
+            petId: appointment.petId,
+            date: appointment.date,
+            ...ai,
+          },
+          ...list,
+        ])
+      }
     },
-    [setAppointmentStatus],
+    [setAppointmentStatus]
   )
 
-  const recordPayment = useCallback((invoiceId, amount) => {
-    setInvoices((l) => l.map((i) => (i.id === invoiceId ? { ...i, paid: i.paid + amount } : i)))
-  }, [])
+  // RECORD PAYMENT IN DATABASE
+
+  const recordPayment = useCallback(
+    async (invoiceId, amount) => {
+      const numericAmount = Number(amount)
+
+      if (
+        !invoiceId ||
+        !Number.isFinite(numericAmount) ||
+        numericAmount <= 0
+      ) {
+        return {
+          ok: false,
+          error: 'Please enter a valid payment amount.',
+        }
+      }
+
+      try {
+        const result = await apiRequest('/payments', {
+          method: 'POST',
+          body: JSON.stringify({
+            invoice_id: Number(invoiceId),
+            received_by: user?.id
+              ? Number(user.id)
+              : null,
+            amount: numericAmount,
+          }),
+        })
+
+        const savedPayment = normalizePayment(
+          result.payment
+        )
+
+        setPayments((list) => [
+          savedPayment,
+          ...list,
+        ])
+
+        setInvoices((list) =>
+          list.map((invoice) =>
+            String(invoice.id) === String(invoiceId)
+              ? {
+                  ...invoice,
+                  paid: invoice.paid + numericAmount,
+                }
+              : invoice
+          )
+        )
+
+        return { ok: true }
+      } catch (error) {
+        console.error('Record payment error:', error)
+
+        return {
+          ok: false,
+          error:
+            error.message || 'Failed to record payment.',
+        }
+      }
+    },
+    [user?.id]
+  )
+
+  // ADD VACCINATION (CURRENTLY LOCAL)
 
   const addVaccination = useCallback((v) => {
-    setVaccinations((l) => [{ id: nextId('v'), reminded: false, ...v }, ...l])
+    setVaccinations((list) => [
+      {
+        id: `v${Date.now()}`,
+        reminded: false,
+        ...v,
+      },
+      ...list,
+    ])
   }, [])
+
+  // MARK VACCINATION REMINDER (CURRENTLY LOCAL)
 
   const markReminded = useCallback((id) => {
-    setVaccinations((l) => l.map((v) => (v.id === id ? { ...v, reminded: true } : v)))
+    setVaccinations((list) =>
+      list.map((v) =>
+        String(v.id) === String(id)
+          ? { ...v, reminded: true }
+          : v
+      )
+    )
   }, [])
 
+  // CONTEXT VALUES
+
   const value = {
-    owners, pets, doctors, appointments, records, invoices, vaccinations, aiLog,
-    addOwner, addPet, isSlotTaken, bookAppointment, setAppointmentStatus, saveConsultation,
-    recordPayment, addVaccination, markReminded,
-    ownerOf: (id) => owners.find((o) => o.id === id),
-    petOf: (id) => pets.find((p) => p.id === id),
-    doctorOf: (id) => doctors.find((d) => d.id === id),
+    owners,
+    pets,
+    doctors,
+    appointments,
+    records,
+    invoices,
+    payments,
+    vaccinations,
+    aiLog,
+
+    loading,
+    apiError,
+    refreshClinicData: loadClinicData,
+
+    addOwner,
+    addPet,
+    isSlotTaken,
+    bookAppointment,
+    setAppointmentStatus,
+    saveConsultation,
+    recordPayment,
+    addVaccination,
+    markReminded,
+
+    ownerOf: (id) =>
+      owners.find(
+        (o) => String(o.id) === String(id)
+      ),
+
+    petOf: (id) =>
+      pets.find(
+        (p) => String(p.id) === String(id)
+      ),
+
+    doctorOf: (id) =>
+      doctors.find(
+        (d) => String(d.id) === String(id)
+      ),
   }
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+
+  return (
+    <Ctx.Provider value={value}>
+      {children}
+    </Ctx.Provider>
+  )
 }
 
 export const useClinic = () => useContext(Ctx)
 
-export const invoiceTotal = (inv) => inv.items.reduce((s, i) => s + i.qty * i.price, 0)
+export const invoiceTotal = (inv) => {
+  if (!inv) return 0
+
+  if (inv.totalAmount !== undefined) {
+    return Number(inv.totalAmount) || 0
+  }
+
+  return (inv.items || []).reduce(
+    (sum, item) =>
+      sum +
+      Number(item.qty || 0) * Number(item.price || 0),
+    0
+  )
+}
+
 export const invoiceStatus = (inv) => {
   const total = invoiceTotal(inv)
-  if (inv.paid >= total) return 'Paid'
-  if (inv.paid > 0) return 'Partial'
+  const paid = Number(inv?.paid || 0)
+
+  if (paid >= total) return 'Paid'
+  if (paid > 0) return 'Partial'
+
   return 'Unpaid'
 }

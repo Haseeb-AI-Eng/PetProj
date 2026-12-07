@@ -1,22 +1,52 @@
+
 import { useClinic } from './ClinicContext'
 import { useAuth } from './AuthContext'
 
-// Returns clinic data limited to what the signed-in role may see.
-// Pet owners only get their own pets and the records linked to them.
+// Return clinic data according to the signed-in user's role.
 export function useScoped() {
   const clinic = useClinic()
   const { user } = useAuth()
+
+  // Handle logged-out or not-yet-loaded user
+  if (!user) return clinic
+
+  // Admin, doctor and receptionist can access clinic-level data
   if (user.role !== 'owner') return clinic
 
-  const pets = clinic.pets.filter((p) => p.ownerId === user.ownerId)
-  const ids = new Set(pets.map((p) => p.id))
+  // Pet owners can only see their own pets
+  const ownerId = String(user.ownerId)
+
+  const pets = clinic.pets.filter(
+    (pet) => String(pet.ownerId) === ownerId
+  )
+
+  const petIds = new Set(
+    pets.map((pet) => String(pet.id))
+  )
+
   return {
     ...clinic,
+
     pets,
-    owners: clinic.owners.filter((o) => o.id === user.ownerId),
-    appointments: clinic.appointments.filter((a) => ids.has(a.petId)),
-    invoices: clinic.invoices.filter((i) => ids.has(i.petId)),
-    vaccinations: clinic.vaccinations.filter((v) => ids.has(v.petId)),
-    records: clinic.records.filter((r) => ids.has(r.petId)),
+
+    owners: clinic.owners.filter(
+      (owner) => String(owner.id) === ownerId
+    ),
+
+    appointments: clinic.appointments.filter(
+      (item) => petIds.has(String(item.petId))
+    ),
+
+    invoices: clinic.invoices.filter(
+      (item) => petIds.has(String(item.petId))
+    ),
+
+    vaccinations: clinic.vaccinations.filter(
+      (item) => petIds.has(String(item.petId))
+    ),
+
+    records: clinic.records.filter(
+      (item) => petIds.has(String(item.petId))
+    ),
   }
 }
