@@ -9,6 +9,7 @@ const NAV = {
   owners: { label: 'Owners', icon: 'users', to: '/owners' },
   pets: { label: 'Animals', icon: 'paw', to: '/pets' },
   appointments: { label: 'Appointments', icon: 'calendar', to: '/appointments' },
+  'farm-visits': { label: 'Farm visits', icon: 'stethoscope', to: '/farm-visits' },
   billing: { label: 'Billing', icon: 'receipt', to: '/billing' },
   vaccinations: { label: 'Vaccinations', icon: 'syringe', to: '/vaccinations' },
   staff: { label: 'Staff Management', icon: 'users', to: '/staff' },

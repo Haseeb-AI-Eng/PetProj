@@ -93,6 +93,7 @@ export const NAV_BY_ROLE = {
     'owners',
     'pets',
     'appointments',
+    'farm-visits',
     'billing',
     'vaccinations',
     'staff',
@@ -101,6 +102,7 @@ export const NAV_BY_ROLE = {
   doctor: [
     'dashboard',
     'appointments',
+    'farm-visits',
   ],
 
   receptionist: [
@@ -108,6 +110,7 @@ export const NAV_BY_ROLE = {
     'owners',
     'pets',
     'appointments',
+    'farm-visits',
     'billing',
     'vaccinations',
   ],
@@ -116,6 +119,7 @@ export const NAV_BY_ROLE = {
     'dashboard',
     'pets',
     'appointments',
+    'farm-visits',
   ],
 }
 

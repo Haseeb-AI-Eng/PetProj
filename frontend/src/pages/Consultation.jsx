@@ -8,7 +8,6 @@ import {
   CardHeader,
   Field,
   Input,
-  PageHeader,
   PetAvatar,
   Textarea
 } from '../components/ui'
@@ -106,15 +105,32 @@ export default function Consultation({ id }) {
     let cancelled = false
     let checking = false
     let statusUnavailable = false
+    let interval
 
     const updateModelStatus = async () => {
       if (checking || statusUnavailable) return
       checking = true
       try {
         const status = await getAssistantModelStatus()
-        if (!cancelled) setModelStatus(status)
+        if (!cancelled) {
+          setModelStatus((current) =>
+            current &&
+            current.status === status.status &&
+            current.detail === status.detail &&
+            current.completed === status.completed &&
+            current.total === status.total &&
+            current.error === status.error
+              ? current
+              : status
+          )
+        }
+        if (status.status === 'ready' || status.status === 'error') {
+          statusUnavailable = true
+          window.clearInterval(interval)
+        }
       } catch (error) {
         statusUnavailable = true
+        window.clearInterval(interval)
         if (!cancelled) {
           setModelStatus({ status: 'error', error: error.message })
         }
@@ -124,7 +140,7 @@ export default function Consultation({ id }) {
     }
 
     updateModelStatus()
-    const interval = window.setInterval(updateModelStatus, 1000)
+    interval = window.setInterval(updateModelStatus, 1500)
     return () => {
       cancelled = true
       window.clearInterval(interval)
@@ -203,6 +219,7 @@ ${question}
 Please answer the follow-up question using the animal information and previous conversation.`
 
       const data = await requestSuggestions({
+        petId: pet.id,
         petName: pet.name,
         species: pet.species,
         speciesDetails: pet.speciesDetails,
@@ -381,11 +398,6 @@ Please answer the follow-up question using the animal information and previous c
         <Icon name="arrowLeft" className="h-4 w-4" />
         Back to appointments
       </Link>
-
-      <PageHeader
-        title="Consultation"
-        subtitle={`${fmtDate(appt.date)} at ${appt.time} · ${c.doctorOf(appt.doctorId).name}`}
-      />
 
       {/* Main layout: Form 5 columns, AI Chat 7 columns */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
@@ -675,21 +687,19 @@ Please answer the follow-up question using the animal information and previous c
                   </div>
 
                   <div className="rounded-2xl rounded-bl-sm border border-line bg-white px-5 py-4">
-                    <div className="flex items-center gap-2">
-                      <span className="h-2.5 w-2.5 animate-bounce rounded-full bg-primary" />
-                      <span className="h-2.5 w-2.5 animate-bounce rounded-full bg-primary [animation-delay:150ms]" />
-                      <span className="h-2.5 w-2.5 animate-bounce rounded-full bg-primary [animation-delay:300ms]" />
+                    <div className="flex items-center gap-2" role="status" aria-live="polite">
+                      {modelStatus?.status !== 'error' && (
+                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" />
+                      )}
 
-                      <span className="ml-2 text-sm text-muted">
+                      <span className="text-sm text-muted">
                         {modelStatus?.status === 'downloading' && modelStatus.total
                           ? `Downloading MedGemma (${Math.floor(modelStatus.completed / modelStatus.total * 100)}%)...`
                           : modelStatus?.status === 'downloading'
                             ? 'Downloading MedGemma...'
                             : modelStatus?.status === 'error'
                               ? `Unable to check or load MedGemma: ${modelStatus.error}`
-                              : modelStatus?.status === 'ready'
-                                ? 'Starting MedGemma response...'
-                                : 'Checking local MedGemma...'}
+                              : 'Loading...'}
                       </span>
                     </div>
                   </div>

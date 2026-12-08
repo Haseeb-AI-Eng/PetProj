@@ -15,6 +15,7 @@ const aiSuggestionRoutes = require("./routes/ai-suggestions.routes");
 const authRoutes = require("./routes/auth.routes");
 const aiAssistantRoutes = require("./routes/ai-assistant.routes");
 const veterinariansRoutes = require("./routes/veterinarians.routes");
+const farmVisitsRoutes = require("./routes/farmvisits.routes");
 const cors = require("cors");
 
 const pool = require("./db");
@@ -75,6 +76,7 @@ app.use("/api/ai-suggestions", aiSuggestionRoutes);
 app.use("/api/ai-assistant", aiAssistantRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/veterinarians", veterinariansRoutes);
+app.use("/api/farm-visits", farmVisitsRoutes);
 
 app.listen(PORT, () => {
   console.log(`PetClinic backend running on port ${PORT}`);

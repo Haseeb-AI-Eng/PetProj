@@ -4,6 +4,7 @@ import Appointments from './pages/Appointments'
 import Billing from './pages/Billing'
 import Consultation from './pages/Consultation'
 import Dashboard from './pages/Dashboard'
+import FarmVisits from './pages/FarmVisits'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import Welcome from './pages/Welcome'
@@ -25,6 +26,7 @@ const routes = [
   { path: '/pets/:id', section: 'pets', render: ({ id }) => <PetDetail id={id} /> },
   { path: '/appointments', section: 'appointments', render: () => <Appointments /> },
   { path: '/consultation/:id', section: 'appointments', roles: ['doctor'], render: ({ id }) => <Consultation id={id} /> },
+  { path: '/farm-visits', section: 'farm-visits', render: () => <FarmVisits /> },
   { path: '/billing', section: 'billing', render: () => <Billing /> },
   { path: '/vaccinations', section: 'vaccinations', render: () => <Vaccinations /> },
 

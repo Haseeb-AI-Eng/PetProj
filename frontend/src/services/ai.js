@@ -9,6 +9,7 @@ export async function requestSuggestions(input, onToken) {
   const response = await apiFetch('/ai-assistant/chat', {
     method: 'POST',
     body: JSON.stringify({
+      petId: input.petId || null,
       petName: input.petName,
       species: input.species,
       speciesDetails: input.speciesDetails || '',
@@ -46,6 +47,20 @@ export async function requestSuggestions(input, onToken) {
   let pending = ''
   let answer = ''
   let model = ''
+  let tokenBuffer = ''
+  let flushTimeout = null
+
+  const flushTokens = () => {
+    if (flushTimeout !== null) {
+      clearTimeout(flushTimeout)
+      flushTimeout = null
+    }
+
+    if (tokenBuffer) {
+      onToken?.(tokenBuffer)
+      tokenBuffer = ''
+    }
+  }
 
   const readEvent = (line) => {
     if (!line.trim()) return
@@ -55,21 +70,28 @@ export async function requestSuggestions(input, onToken) {
 
     if (event.token) {
       answer += event.token
-      onToken?.(event.token)
+      tokenBuffer += event.token
+      if (flushTimeout === null) {
+        flushTimeout = setTimeout(flushTokens, 50)
+      }
     }
 
     if (event.model) model = event.model
   }
 
-  while (true) {
-    const { value, done } = await reader.read()
-    pending += decoder.decode(value || new Uint8Array(), { stream: !done })
-    const lines = pending.split(/\r?\n/)
-    pending = lines.pop() || ''
-    lines.forEach(readEvent)
-    if (done) break
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      pending += decoder.decode(value || new Uint8Array(), { stream: !done })
+      const lines = pending.split(/\r?\n/)
+      pending = lines.pop() || ''
+      lines.forEach(readEvent)
+      if (done) break
+    }
+    readEvent(pending)
+  } finally {
+    flushTokens()
   }
-  readEvent(pending)
 
   return {
     answer: answer || 'No response generated.',
