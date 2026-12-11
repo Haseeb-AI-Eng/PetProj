@@ -33,9 +33,17 @@ export function useScoped() {
       (owner) => String(owner.id) === ownerId
     ),
 
-    appointments: clinic.appointments.filter(
-      (item) => petIds.has(String(item.petId))
-    ),
+    // Show appointments containing at least one pet
+    // belonging to the signed-in owner.
+    // Supports both new multi-pet and legacy appointments.
+    appointments: clinic.appointments.filter((item) => {
+      const appointmentPetIds =
+        Array.isArray(item.petIds) && item.petIds.length > 0
+          ? item.petIds.map(String)
+          : [String(item.petId)]
+
+      return appointmentPetIds.some((id) => petIds.has(id))
+    }),
 
     invoices: clinic.invoices.filter(
       (item) => petIds.has(String(item.petId))

@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Icon from '../components/Icon'
 import {
   Badge,
@@ -14,17 +14,29 @@ import {
 import { ageText, ageYears, fmtDate } from '../lib/format'
 import { animalSpeciesLabel } from '../data/petOptions'
 import { Link, navigate } from '../router'
-import { getAssistantModelStatus, requestSuggestions } from '../services/ai'
+import {
+  getAssistantModelStatus,
+  requestSuggestions
+} from '../services/ai'
 import { useScoped } from '../store/useScoped'
 
 const blankRx = {
   medicine: '',
   dose: '',
   frequency: '',
-  duration: ''
+  duration: '',
+  instructions: ''
 }
 
-function renderInlineMarkdown(text) {
+const blankForm = {
+  symptoms: '',
+  diagnosis: '',
+  treatment: '',
+  notes: '',
+  weight: ''
+}
+
+function renderInlineMarkdown(text = '') {
   return text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).map((part, index) => {
     if (part.startsWith('**') && part.endsWith('**')) {
       return <strong key={index}>{part.slice(2, -2)}</strong>
@@ -38,29 +50,23 @@ function renderInlineMarkdown(text) {
   })
 }
 
-function renderAssistantContent(content) {
-  const lines = content.split('\n')
-
-  return lines.map((line, index) => {
-    const markdownHeading = line.match(/^\s{0,3}#{1,6}\s*(.*)$/)
+function renderAssistantContent(content = '') {
+  return content.split('\n').map((line, index, lines) => {
+    const heading = line.match(/^\s{0,3}#{1,6}\s*(.*)$/)
     const boldHeading = line.match(/^\s*\*\*(.*?)\*\*\s*$/)
-    const openingBoldHeading =
-      !boldHeading && line.match(/^\s*\*\*(.+)$/)
     const bullet = line.match(/^(\s*)[*+-]\s+(.*)$/)
-    const headingText =
-      markdownHeading?.[1] ??
-      boldHeading?.[1] ??
-      openingBoldHeading?.[1]
+
+    const headingText = heading?.[1] ?? boldHeading?.[1]
 
     return (
       <span key={index}>
         {headingText !== undefined ? (
-          <strong className="font-semibold">
+          <strong className="font-semibold text-ink">
             {renderInlineMarkdown(headingText)}
           </strong>
         ) : bullet ? (
           <>
-            <span aria-hidden="true">• </span>
+            <span className="text-primary">• </span>
             {renderInlineMarkdown(bullet[2])}
           </>
         ) : (
@@ -72,7 +78,7 @@ function renderAssistantContent(content) {
   })
 }
 
-function plainAssistantContent(content) {
+function plainAssistantContent(content = '') {
   return content
     .replace(/^\s*#{1,6}\s*/gm, '')
     .replace(/^\s*[*+-]\s+/gm, '• ')
@@ -81,10 +87,33 @@ function plainAssistantContent(content) {
     .replace(/\*/g, '')
 }
 
+function formatVaccinationDate(value) {
+  return value ? fmtDate(value) : 'Not recorded'
+}
+
 export default function Consultation({ id }) {
   const c = useScoped()
-  const appt = c.appointments.find((a) => a.id === id)
 
+  const appt = c.appointments.find(
+    (appointment) => String(appointment.id) === String(id)
+  )
+
+  const appointmentPetIds =
+    Array.isArray(appt?.petIds) && appt.petIds.length
+      ? [...new Set(appt.petIds.map(String))]
+      : appt?.petId
+        ? [String(appt.petId)]
+        : []
+
+  const appointmentPets = appointmentPetIds
+    .map((petId) => c.petOf(petId))
+    .filter(Boolean)
+
+  const [selectedPetId, setSelectedPetId] = useState(
+    String(appt?.petId || appointmentPetIds[0] || '')
+  )
+
+  const [form, setForm] = useState(blankForm)
   const [rx, setRx] = useState([])
   const [newRx, setNewRx] = useState(blankRx)
 
@@ -98,41 +127,119 @@ export default function Consultation({ id }) {
   const [chatInput, setChatInput] = useState('')
   const [copiedIndex, setCopiedIndex] = useState(null)
   const [modelStatus, setModelStatus] = useState(null)
+  const [saving, setSaving] = useState(false)
+
+  const abortControllerRef = useRef(null)
+  const messagesEndRef = useRef(null)
+
+  const selectedPet = c.petOf(selectedPetId)
+
+  const existingRecord = c.records.find(
+    (record) =>
+      String(record.appointmentId) === String(appt?.id) &&
+      String(record.petId) === String(selectedPetId)
+  )
+
+  const owner = selectedPet
+    ? c.ownerOf(selectedPet.ownerId)
+    : null
+
+  const history = c.records
+    .filter(
+      (record) =>
+        String(record.petId) === String(selectedPetId) &&
+        String(record.id) !== String(existingRecord?.id || '')
+    )
+    .sort((a, b) =>
+      String(b.date || '').localeCompare(String(a.date || ''))
+    )
+
+  const vaccinationHistory = c.vaccinations
+    .filter(
+      (vaccination) =>
+        String(vaccination.petId) === String(selectedPetId)
+    )
+    .sort((a, b) =>
+      String(b.date || '').localeCompare(String(a.date || ''))
+    )
+
+  useEffect(() => {
+    const nextPetId = String(
+      appt?.petId || appointmentPetIds[0] || ''
+    )
+
+    abortControllerRef.current?.abort()
+
+    setSelectedPetId(nextPetId)
+    setForm(blankForm)
+    setRx([])
+    setNewRx(blankRx)
+    setMessages([])
+    setChatInput('')
+    setAi({ status: 'idle', data: null, decisions: {} })
+    setModelStatus(null)
+    setSaving(false)
+  }, [id])
+
+  useEffect(() => {
+    if (!selectedPet) return
+
+    setForm({
+      ...blankForm,
+      symptoms: selectedPet.registrationSymptoms || '',
+      diagnosis: '',
+      treatment: '',
+      notes: '',
+      weight: selectedPet.weight ? String(selectedPet.weight) : ''
+    })
+  }, [selectedPetId])
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'end'
+    })
+  }, [messages])
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort()
+    }
+  }, [])
 
   useEffect(() => {
     if (ai.status !== 'loading') return undefined
 
     let cancelled = false
     let checking = false
-    let statusUnavailable = false
     let interval
 
     const updateModelStatus = async () => {
-      if (checking || statusUnavailable) return
+      if (checking) return
+
       checking = true
+
       try {
         const status = await getAssistantModelStatus()
+
         if (!cancelled) {
-          setModelStatus((current) =>
-            current &&
-            current.status === status.status &&
-            current.detail === status.detail &&
-            current.completed === status.completed &&
-            current.total === status.total &&
-            current.error === status.error
-              ? current
-              : status
-          )
+          setModelStatus(status)
         }
-        if (status.status === 'ready' || status.status === 'error') {
-          statusUnavailable = true
+
+        if (
+          status?.status === 'ready' ||
+          status?.status === 'error'
+        ) {
           window.clearInterval(interval)
         }
       } catch (error) {
-        statusUnavailable = true
         window.clearInterval(interval)
+
         if (!cancelled) {
-          setModelStatus({ status: 'error', error: error.message })
+          setModelStatus({
+            status: 'error',
+            error: error.message
+          })
         }
       } finally {
         checking = false
@@ -141,28 +248,20 @@ export default function Consultation({ id }) {
 
     updateModelStatus()
     interval = window.setInterval(updateModelStatus, 1500)
+
     return () => {
       cancelled = true
       window.clearInterval(interval)
     }
   }, [ai.status])
 
-  if (!appt) {
-    return (
-      <p className="py-12 text-center text-muted">
-        Appointment not found.
-      </p>
-    )
+  const updateForm = (field, value) => {
+    setForm((previous) => ({
+      ...previous,
+      [field]: value
+    }))
   }
 
-  const pet = c.petOf(appt.petId)
-  const owner = c.ownerOf(pet.ownerId)
-
-  const history = c.records
-    .filter((r) => r.petId === pet.id)
-    .sort((a, b) => b.date.localeCompare(a.date))
-
-  // Copy an AI response
   const copyMessage = async (text, index) => {
     try {
       await navigator.clipboard.writeText(text)
@@ -174,9 +273,10 @@ export default function Consultation({ id }) {
     }
   }
 
-  // Send a message to the local MedGemma model
   const sendToAI = async (question, isFirstMessage = false) => {
-    if (!question.trim() || ai.status === 'loading') return
+    if (!question.trim() || ai.status === 'loading' || !selectedPet) {
+      return
+    }
 
     const userMessage = {
       role: 'user',
@@ -184,12 +284,16 @@ export default function Consultation({ id }) {
     }
 
     const previousMessages = isFirstMessage ? [] : messages
+    const controller = new AbortController()
+
+    abortControllerRef.current = controller
 
     setMessages((previous) => [
       ...previous,
       userMessage,
       { role: 'assistant', content: '', streaming: true }
     ])
+
     setChatInput('')
 
     setAi((previous) => ({
@@ -199,16 +303,20 @@ export default function Consultation({ id }) {
 
     try {
       const conversationContext = previousMessages
-        .map((message) => {
-          return `${message.role === 'user' ? 'Veterinarian' : 'MedGemma'}: ${message.content}`
-        })
+        .map((message) =>
+          `${message.role === 'user' ? 'Veterinarian' : 'MedGemma'}: ${message.content}`
+        )
         .join('\n\n')
 
       const symptoms = isFirstMessage
         ? question
-        : previousMessages.length === 0
-          ? question
-          : `${pet.registrationSymptoms || 'No symptoms were provided during registration.'}
+        : `${selectedPet.registrationSymptoms || 'No symptoms were provided during registration.'}
+
+Current consultation details:
+Symptoms: ${form.symptoms || 'Not recorded'}
+Diagnosis entered by veterinarian: ${form.diagnosis || 'Not recorded'}
+Treatment entered by veterinarian: ${form.treatment || 'Not recorded'}
+Examination notes: ${form.notes || 'Not recorded'}
 
 Previous conversation:
 ${conversationContext}
@@ -216,25 +324,25 @@ ${conversationContext}
 Veterinarian's follow-up question:
 ${question}
 
-Please answer the follow-up question using the animal information and previous conversation.`
+Please answer the follow-up question using the selected animal's information and previous conversation.`
 
       const data = await requestSuggestions({
-        petId: pet.id,
-        petName: pet.name,
-        species: pet.species,
-        speciesDetails: pet.speciesDetails,
-        animalCount: pet.animalCount,
-        breed: pet.breed,
-        ageYears: ageYears(pet.dob),
-        gender: pet.gender,
-        weightKg: pet.weight,
-        healthHistory: pet.healthHistory,
+        petId: selectedPet.id,
+        petName: selectedPet.name,
+        species: selectedPet.species,
+        speciesDetails: selectedPet.speciesDetails,
+        animalCount: selectedPet.animalCount,
+        breed: selectedPet.breed,
+        ageYears: ageYears(selectedPet.dob),
+        gender: selectedPet.gender,
+        weightKg: form.weight || selectedPet.weight,
+        healthHistory: selectedPet.healthHistory,
         symptoms,
         examinationDetails: {
-          symptoms: pet.registrationSymptoms,
-          diagnosis: pet.registrationDiagnosis,
-          treatment: pet.registrationTreatment,
-          notes: pet.registrationNotes || pet.healthHistory,
+          symptoms: form.symptoms || selectedPet.registrationSymptoms,
+          diagnosis: form.diagnosis || selectedPet.registrationDiagnosis,
+          treatment: form.treatment || selectedPet.registrationTreatment,
+          notes: form.notes || selectedPet.registrationNotes || selectedPet.healthHistory
         },
         medicalHistory: history.map((record) => ({
           date: record.date,
@@ -242,21 +350,23 @@ Please answer the follow-up question using the animal information and previous c
           diagnosis: record.diagnosis,
           treatment: record.treatment,
           notes: record.notes,
-          prescriptions: record.prescriptions,
+          prescriptions: record.prescriptions
         })),
-        vaccinationHistory: c.vaccinations
-          .filter((vaccination) => vaccination.petId === pet.id)
-          .map(({ date, givenOn, vaccine, nextDue, notes }) => ({
-            date: date || givenOn,
-            vaccine,
-            nextDue,
-            notes,
-          })),
+        vaccinationHistory: vaccinationHistory.map((vaccination) => ({
+          date: vaccination.date,
+          vaccine: vaccination.vaccine,
+          nextDue: vaccination.nextDue,
+          notes: vaccination.notes
+        }))
       }, (token) => {
         setMessages((previous) => {
           const lastIndex = previous.length - 1
           const lastMessage = previous[lastIndex]
-          if (lastMessage?.role !== 'assistant' || !lastMessage.streaming) {
+
+          if (
+            lastMessage?.role !== 'assistant' ||
+            !lastMessage.streaming
+          ) {
             return previous
           }
 
@@ -266,22 +376,27 @@ Please answer the follow-up question using the animal information and previous c
               : message
           )
         })
+      }, {
+        signal: controller.signal
       })
 
       const answer =
         data?.answer || 'The AI did not return a response.'
 
-      setMessages((previous) => previous.map((message, index) =>
-        index === previous.length - 1 && message.role === 'assistant'
-          ? {
-              ...message,
-              content: message.content || answer,
-              streaming: false,
-              source: data?.source,
-              generatedAt: data?.generatedAt
-            }
-          : message
-      ))
+      setMessages((previous) =>
+        previous.map((message, index) =>
+          index === previous.length - 1 &&
+          message.role === 'assistant'
+            ? {
+                ...message,
+                content: message.content || answer,
+                streaming: false,
+                source: data?.source,
+                generatedAt: data?.generatedAt
+              }
+            : message
+        )
+      )
 
       setAi((previous) => ({
         ...previous,
@@ -290,22 +405,53 @@ Please answer the follow-up question using the animal information and previous c
         decisions: previous.decisions
       }))
     } catch (error) {
+      if (
+        error.name === 'AbortError' ||
+        controller.signal.aborted
+      ) {
+        setMessages((previous) =>
+          previous.map((message, index) =>
+            index === previous.length - 1 &&
+            message.role === 'assistant'
+              ? {
+                  ...message,
+                  streaming: false,
+                  stopped: true
+                }
+              : message
+          )
+        )
+
+        setAi((previous) => ({
+          ...previous,
+          status: 'idle',
+          data: null
+        }))
+
+        return
+      }
+
       console.error('AI Veterinary Assistant Error:', error)
 
-      const errorMessage = `Unable to connect to the AI service. ${error.message || ''}`
-      setMessages((previous) => previous.map((message, index) =>
-        index === previous.length - 1 && message.role === 'assistant'
-          ? {
-              ...message,
-              content: [
-                message.content,
-                errorMessage
-              ].filter(Boolean).join('\n\n'),
-              streaming: false,
-              error: true
-            }
-          : message
-      ))
+      const errorMessage =
+        `Unable to connect to the AI service. ${error.message || ''}`
+
+      setMessages((previous) =>
+        previous.map((message, index) =>
+          index === previous.length - 1 &&
+          message.role === 'assistant'
+            ? {
+                ...message,
+                content: [
+                  message.content,
+                  errorMessage
+                ].filter(Boolean).join('\n\n'),
+                streaming: false,
+                error: true
+              }
+            : message
+        )
+      )
 
       setAi((previous) => ({
         ...previous,
@@ -314,10 +460,13 @@ Please answer the follow-up question using the animal information and previous c
           answer: error.message || 'Unable to connect to AI service.'
         }
       }))
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null
+      }
     }
   }
 
-  // Start a new analysis using the health details saved at registration
   const ask = () => {
     if (ai.status === 'loading') return
 
@@ -329,22 +478,25 @@ Please answer the follow-up question using the animal information and previous c
     })
 
     sendToAI(
-      pet.registrationSymptoms?.trim() ||
+      form.symptoms?.trim() ||
+        selectedPet?.registrationSymptoms?.trim() ||
         'Review the registered health details and identify any additional information needed.',
       true
     )
   }
 
-  // Send follow-up question
-  const sendMessage = (e) => {
-    e.preventDefault()
+  const stopGeneration = () => {
+    abortControllerRef.current?.abort()
+  }
+
+  const sendMessage = (event) => {
+    event.preventDefault()
 
     if (!chatInput.trim() || ai.status === 'loading') return
 
     sendToAI(chatInput.trim())
   }
 
-  // Record veterinarian review
   const decide = (key, value) => {
     setAi((previous) => ({
       ...previous,
@@ -355,39 +507,196 @@ Please answer the follow-up question using the animal information and previous c
     }))
   }
 
-  // Add prescription
   const addRx = () => {
     if (!newRx.medicine.trim()) return
 
-    setRx((previous) => [...previous, newRx])
+    setRx((previous) => [
+      ...previous,
+      { ...newRx }
+    ])
+
     setNewRx(blankRx)
   }
 
-  // Save completed consultation
-  const save = (e) => {
-    e.preventDefault()
+  const selectAnimal = (nextPetId) => {
+    if (String(nextPetId) === String(selectedPetId)) return
 
-    const decisions = Object.values(ai.decisions)
+    abortControllerRef.current?.abort()
 
-    c.saveConsultation({
-      appointment: appt,
-      prescriptions: rx,
-      ai: ai.data
-        ? {
-            source: ai.data.source,
-            suggested: decisions.length,
-            accepted: decisions.filter(
-              (d) => d === 'accepted'
-            ).length,
-            rejected: decisions.filter(
-              (d) => d === 'rejected'
-            ).length
-          }
-        : null
+    setSelectedPetId(String(nextPetId))
+    setRx([])
+    setNewRx(blankRx)
+    setMessages([])
+    setChatInput('')
+    setAi({
+      status: 'idle',
+      data: null,
+      decisions: {}
     })
-
-    navigate('/appointments')
+    setModelStatus(null)
   }
+
+  const save = async (event) => {
+    event.preventDefault()
+
+    if (saving) return
+
+    if (ai.status === 'loading') {
+      alert('Please stop or finish AI generation before saving.')
+      return
+    }
+
+    if (!form.symptoms.trim()) {
+      alert('Please enter the animal symptoms.')
+      return
+    }
+
+    if (!form.diagnosis.trim()) {
+      alert('Please enter the veterinarian diagnosis.')
+      return
+    }
+
+    if (
+      form.weight !== '' &&
+      (!Number.isFinite(Number(form.weight)) || Number(form.weight) < 0)
+    ) {
+      alert('Please enter a valid animal weight.')
+      return
+    }
+
+    if (existingRecord) {
+      alert('A consultation record already exists for this animal and appointment.')
+      return
+    }
+
+    setSaving(true)
+
+    try {
+      const decisions = Object.values(ai.decisions)
+
+      const result = await c.saveConsultation({
+        appointment: appt,
+        petId: selectedPet.id,
+        form: {
+          symptoms: form.symptoms,
+          diagnosis: form.diagnosis,
+          treatment: form.treatment,
+          notes: form.notes,
+          weight: form.weight
+        },
+        prescriptions: rx,
+        ai: ai.data
+          ? {
+              source: ai.data.source,
+              suggested: decisions.length,
+              accepted: decisions.filter(
+                (decision) => decision === 'accepted'
+              ).length,
+              rejected: decisions.filter(
+                (decision) => decision === 'rejected'
+              ).length
+            }
+          : null
+      })
+
+      if (!result?.ok) {
+        alert(result?.error || 'Unable to save consultation.')
+        return
+      }
+
+      if (result.warning) {
+        alert(
+          `Medical record saved successfully.\n\nWarning: ${result.warning}`
+        )
+      }
+
+      if (result.allAnimalsConsulted) {
+        alert(
+          'All animals in this appointment have individual consultation records. Appointment completed.'
+        )
+        navigate('/appointments')
+        return
+      }
+
+      const remainingPet = appointmentPets.find((appointmentPet) => {
+        const alreadyConsulted = c.records.some(
+          (record) =>
+            String(record.appointmentId) === String(appt.id) &&
+            String(record.petId) === String(appointmentPet.id)
+        )
+
+        return (
+          !alreadyConsulted &&
+          String(appointmentPet.id) !== String(selectedPet.id)
+        )
+      })
+
+      if (remainingPet) {
+        alert(
+          `Consultation for ${selectedPet.name} saved. Next animal: ${remainingPet.name}.`
+        )
+        selectAnimal(String(remainingPet.id))
+      } else {
+        alert('Consultation saved successfully.')
+        navigate('/appointments')
+      }
+    } catch (error) {
+      console.error('Consultation save error:', error)
+      alert(error.message || 'Unable to save consultation.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (!appt) {
+    return (
+      <p className="py-12 text-center text-muted">
+        Appointment not found.
+      </p>
+    )
+  }
+
+  if (!selectedPet) {
+    return (
+      <p className="py-12 text-center text-muted">
+        Animal record not found for this appointment.
+      </p>
+    )
+  }
+
+  const completedAnimalIds = appointmentPetIds.filter((petId) =>
+    c.records.some(
+      (record) =>
+        String(record.appointmentId) === String(appt.id) &&
+        String(record.petId) === String(petId)
+    )
+  )
+
+  const remainingAnimalCount =
+    appointmentPetIds.length - completedAnimalIds.length
+
+  const suggestedPrompts = [
+    {
+      icon: 'activity',
+      title: 'Review symptoms',
+      prompt: 'Analyze the registered symptoms and identify important clinical considerations.'
+    },
+    {
+      icon: 'clipboardList',
+      title: 'Health history',
+      prompt: 'Review this animal’s medical and vaccination history and summarize relevant concerns.'
+    },
+    {
+      icon: 'heartPulse',
+      title: 'Clinical assessment',
+      prompt: 'What additional examination information would help the veterinarian assess this animal?'
+    },
+    {
+      icon: 'messageCircle',
+      title: 'Ask a question',
+      prompt: 'What additional information should I collect during this consultation?'
+    }
+  ]
 
   return (
     <>
@@ -399,357 +708,799 @@ Please answer the follow-up question using the animal information and previous c
         Back to appointments
       </Link>
 
-      {/* Main layout: Form 5 columns, AI Chat 7 columns */}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-ink">
+            Veterinary Consultation
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            Appointment #{appt.id} · {fmtDate(appt.date)}
+          </p>
+        </div>
 
-        {/* LEFT: Consultation Form */}
+        <Badge tone={remainingAnimalCount === 0 ? 'green' : 'info'}>
+          {completedAnimalIds.length}/{appointmentPetIds.length} animals consulted
+        </Badge>
+      </div>
+
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <form
           onSubmit={save}
           className="min-w-0 space-y-6 lg:col-span-5"
         >
-          {/* Pet Information */}
+          {appointmentPets.length > 1 && (
+            <Card className="p-5">
+              <CardHeader
+                title="Multiple Animal Appointment"
+                subtitle="Each animal needs an individual consultation record."
+              />
+
+              <div className="mt-4">
+                <Field label="Select animal">
+                  <select
+                    value={selectedPetId}
+                    onChange={(event) => selectAnimal(event.target.value)}
+                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+                  >
+                    {appointmentPets.map((appointmentPet) => {
+                      const isCompleted = c.records.some(
+                        (record) =>
+                          String(record.appointmentId) === String(appt.id) &&
+                          String(record.petId) === String(appointmentPet.id)
+                      )
+
+                      return (
+                        <option
+                          key={appointmentPet.id}
+                          value={appointmentPet.id}
+                        >
+                          {isCompleted ? '✓ ' : ''}
+                          {appointmentPet.name} — {animalSpeciesLabel(appointmentPet)}
+                          {appointmentPet.animalCount > 1
+                            ? ` (Group of ${appointmentPet.animalCount})`
+                            : ''}
+                          {isCompleted ? ' — Consulted' : ''}
+                        </option>
+                      )
+                    })}
+                  </select>
+                </Field>
+              </div>
+
+              <p className="mt-3 text-xs text-muted">
+                Save the selected animal's consultation before moving to another animal.
+              </p>
+            </Card>
+          )}
+
+          {existingRecord && (
+            <Card className="border border-amber-300 p-4">
+              <div className="flex items-start gap-2">
+                <Icon name="alertCircle" className="mt-0.5 h-5 w-5 text-amber-600" />
+                <div>
+                  <p className="font-medium text-ink">
+                    Consultation already saved
+                  </p>
+                  <p className="mt-1 text-sm text-muted">
+                    This animal already has a medical record for this appointment.
+                  </p>
+                </div>
+              </div>
+            </Card>
+          )}
+
           <Card className="p-5">
-            <div className="flex items-center gap-4">
-              <PetAvatar pet={pet} size="lg" />
+            <CardHeader
+              title="Animal Information"
+              subtitle="Selected animal's registered details"
+            />
 
-              <div className="min-w-0 flex-1">
-                <p className="text-lg font-semibold">
-                  {pet.name}
-                </p>
-
+            <div className="mt-4 flex items-center gap-4">
+              <PetAvatar pet={selectedPet} size="lg" />
+              <div className="min-w-0">
+                <h2 className="font-semibold text-ink">
+                  {selectedPet.name}
+                </h2>
                 <p className="text-sm text-muted">
-                  {[
-                    animalSpeciesLabel(pet),
-                    pet.breed,
-                    pet.animalCount > 1 ? `Group of ${pet.animalCount}` : null,
-                    pet.gender,
-                    pet.dob ? ageText(pet.dob) : null,
-                    pet.weight ? `${pet.weight} kg each` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  {animalSpeciesLabel(selectedPet)}
+                  {selectedPet.animalCount > 1
+                    ? ` · Group of ${selectedPet.animalCount}`
+                    : ''}
                 </p>
-
-                <p className="text-sm text-muted">
-                  Owner: {owner?.name}
+                <p className="text-xs text-muted">
+                  {selectedPet.breed || 'Breed not specified'}
                 </p>
               </div>
             </div>
 
-            {history.some((record) => record.diagnosis) && (
-              <p className="mt-4 rounded-lg bg-surface px-3 py-2 text-sm text-muted">
-                Previous:{' '}
-                {history
-                  .filter((record) => record.diagnosis)
-                  .slice(0, 2)
-                  .map(
-                    (h) =>
-                      `${h.diagnosis} (${fmtDate(h.date)})`
-                  )
-                  .join(', ')}
-              </p>
+            <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <p className="text-xs text-muted">Owner</p>
+                <p className="font-medium">{owner?.name || '—'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted">Phone</p>
+                <p className="font-medium">{owner?.phone || '—'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted">Age</p>
+                <p className="font-medium">
+                  {ageText(selectedPet.dob) || '—'}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted">Weight</p>
+                <p className="font-medium">
+                  {selectedPet.weight
+                    ? `${selectedPet.weight} kg`
+                    : '—'}
+                </p>
+              </div>
+            </div>
+
+            {appt.visitType && appt.visitType !== 'clinic' && (
+              <div className="mt-4 rounded-lg bg-surface p-3 text-sm">
+                <p className="font-medium">
+                  {appt.visitType === 'farm' ? 'Farm Visit' : 'Home Visit'}
+                </p>
+                <p className="mt-1 text-muted">
+                  {appt.visitAddress || 'Address not provided'}
+                  {appt.visitCity ? `, ${appt.visitCity}` : ''}
+                </p>
+                {appt.contactPerson && (
+                  <p className="mt-1 text-muted">
+                    Contact: {appt.contactPerson}
+                    {appt.contactPhone ? ` · ${appt.contactPhone}` : ''}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <p className="text-xs text-muted">Appointment time</p>
+                <p className="font-medium">{appt.time || '—'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted">Duration</p>
+                <p className="font-medium">
+                  {appt.estimatedDurationMinutes || 30} minutes
+                </p>
+              </div>
+            </div>
+
+            {appt.reason && (
+              <div className="mt-3">
+                <p className="text-xs text-muted">Appointment reason</p>
+                <p className="text-sm">{appt.reason}</p>
+              </div>
             )}
           </Card>
 
-          {/* Prescription */}
-          <Card>
-            <CardHeader title="Prescription" />
+          <Card className="p-5">
+            <CardHeader
+              title="Registered Health Details"
+              subtitle="Information recorded during registration"
+            />
 
-            <div className="space-y-4 p-5">
-              {rx.map((r, i) => (
-                <div
-                  key={i}
-                  className="flex items-center justify-between gap-2 rounded-lg bg-surface px-3 py-2 text-sm"
-                >
-                  <span className="min-w-0 break-words">
-                    {r.medicine} · {r.dose} · {r.frequency} · {r.duration}
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setRx((previous) =>
-                        previous.filter((_, j) => j !== i)
-                      )
-                    }
-                    className="shrink-0 text-muted hover:text-red-600"
-                    aria-label="Remove"
-                  >
-                    <Icon name="x" className="h-4 w-4" />
-                  </button>
-                </div>
-              ))}
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                {[
-                  ['medicine', 'Medicine'],
-                  ['dose', 'Dose'],
-                  ['frequency', 'Frequency'],
-                  ['duration', 'Duration']
-                ].map(([k, label]) => (
-                  <Field key={k} label={label}>
-                    <Input
-                      value={newRx[k]}
-                      onChange={(e) =>
-                        setNewRx({
-                          ...newRx,
-                          [k]: e.target.value
-                        })
-                      }
-                    />
-                  </Field>
-                ))}
+            <div className="mt-4 space-y-3 text-sm">
+              <div>
+                <p className="text-xs font-medium text-muted">Symptoms</p>
+                <p>{selectedPet.registrationSymptoms || 'No symptoms recorded.'}</p>
               </div>
+              <div>
+                <p className="text-xs font-medium text-muted">Previous diagnosis</p>
+                <p>{selectedPet.registrationDiagnosis || 'No diagnosis recorded.'}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-muted">Previous treatment</p>
+                <p>{selectedPet.registrationTreatment || 'No treatment recorded.'}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-muted">Health history</p>
+                <p>{selectedPet.healthHistory || 'No health history recorded.'}</p>
+              </div>
+            </div>
+          </Card>
+
+          <Card className="p-5">
+            <CardHeader
+              title="Previous Medical Records"
+              subtitle={`Individual records for ${selectedPet.name}`}
+            />
+
+            <div className="mt-4 space-y-3">
+              {history.length === 0 ? (
+                <p className="text-sm text-muted">
+                  No previous medical records.
+                </p>
+              ) : (
+                history.map((record) => (
+                  <div
+                    key={record.id}
+                    className="rounded-lg border border-line p-3"
+                  >
+                    <p className="text-xs text-muted">{fmtDate(record.date)}</p>
+
+                    {record.symptoms && (
+                      <p className="mt-2 text-sm">
+                        <strong>Symptoms:</strong> {record.symptoms}
+                      </p>
+                    )}
+
+                    {record.diagnosis && (
+                      <p className="mt-1 text-sm">
+                        <strong>Diagnosis:</strong> {record.diagnosis}
+                      </p>
+                    )}
+
+                    {record.treatment && (
+                      <p className="mt-1 text-sm">
+                        <strong>Treatment:</strong> {record.treatment}
+                      </p>
+                    )}
+
+                    {record.notes && (
+                      <p className="mt-1 text-sm">
+                        <strong>Notes:</strong> {record.notes}
+                      </p>
+                    )}
+
+                    {record.prescriptions?.length > 0 && (
+                      <div className="mt-2">
+                        <p className="text-xs font-medium">Prescriptions</p>
+                        {record.prescriptions.map((prescription, index) => (
+                          <p key={index} className="text-sm text-muted">
+                            {prescription.medicine || prescription.medicine_name}
+                            {' — '}
+                            {prescription.dose || prescription.dosage || ''}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </Card>
+
+          <Card className="p-5">
+            <CardHeader
+              title="Vaccination History"
+              subtitle={`Vaccinations recorded for ${selectedPet.name}`}
+            />
+
+            <div className="mt-4 space-y-3">
+              {vaccinationHistory.length === 0 ? (
+                <p className="text-sm text-muted">
+                  No vaccination records found.
+                </p>
+              ) : (
+                vaccinationHistory.map((vaccination) => (
+                  <div
+                    key={vaccination.id}
+                    className="rounded-lg border border-line p-3"
+                  >
+                    <p className="font-medium text-sm">
+                      {vaccination.vaccine || 'Unnamed vaccine'}
+                    </p>
+                    <p className="mt-1 text-xs text-muted">
+                      Vaccination date: {formatVaccinationDate(vaccination.date)}
+                    </p>
+                    <p className="text-xs text-muted">
+                      Next due: {formatVaccinationDate(vaccination.nextDue)}
+                    </p>
+                    {vaccination.notes && (
+                      <p className="mt-2 text-sm text-muted">
+                        {vaccination.notes}
+                      </p>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </Card>
+
+          <Card className="p-5">
+            <CardHeader
+              title="Consultation Examination"
+              subtitle="Enter the veterinarian's clinical findings"
+            />
+
+            <div className="mt-4 space-y-4">
+              <Field label="Symptoms">
+                <Textarea
+                  value={form.symptoms}
+                  onChange={(event) => updateForm('symptoms', event.target.value)}
+                  placeholder="Describe the animal's symptoms..."
+                  rows={3}
+                  disabled={Boolean(existingRecord)}
+                />
+              </Field>
+
+              <Field label="Diagnosis">
+                <Textarea
+                  value={form.diagnosis}
+                  onChange={(event) => updateForm('diagnosis', event.target.value)}
+                  placeholder="Enter veterinarian's diagnosis..."
+                  rows={3}
+                  disabled={Boolean(existingRecord)}
+                />
+              </Field>
+
+              <Field label="Treatment">
+                <Textarea
+                  value={form.treatment}
+                  onChange={(event) => updateForm('treatment', event.target.value)}
+                  placeholder="Enter treatment decided by veterinarian..."
+                  rows={3}
+                  disabled={Boolean(existingRecord)}
+                />
+              </Field>
+
+              <Field label="Current Weight (kg)">
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={form.weight}
+                  onChange={(event) => updateForm('weight', event.target.value)}
+                  placeholder="Enter current weight"
+                  disabled={Boolean(existingRecord)}
+                />
+              </Field>
+
+              <Field label="Examination Notes">
+                <Textarea
+                  value={form.notes}
+                  onChange={(event) => updateForm('notes', event.target.value)}
+                  placeholder="Additional clinical observations..."
+                  rows={3}
+                  disabled={Boolean(existingRecord)}
+                />
+              </Field>
+            </div>
+          </Card>
+
+          <Card className="p-5">
+            <CardHeader
+              title="Add Prescription"
+              subtitle="Record medicines prescribed by the veterinarian"
+            />
+
+            <div className="mt-4 space-y-3">
+              <Field label="Medicine">
+                <Input
+                  value={newRx.medicine}
+                  onChange={(event) =>
+                    setNewRx((previous) => ({
+                      ...previous,
+                      medicine: event.target.value
+                    }))
+                  }
+                  placeholder="Medicine name"
+                  disabled={Boolean(existingRecord)}
+                />
+              </Field>
+
+              <Field label="Dose">
+                <Input
+                  value={newRx.dose}
+                  onChange={(event) =>
+                    setNewRx((previous) => ({
+                      ...previous,
+                      dose: event.target.value
+                    }))
+                  }
+                  placeholder="Dose"
+                  disabled={Boolean(existingRecord)}
+                />
+              </Field>
+
+              <Field label="Frequency">
+                <Input
+                  value={newRx.frequency}
+                  onChange={(event) =>
+                    setNewRx((previous) => ({
+                      ...previous,
+                      frequency: event.target.value
+                    }))
+                  }
+                  placeholder="Frequency"
+                  disabled={Boolean(existingRecord)}
+                />
+              </Field>
+
+              <Field label="Duration">
+                <Input
+                  value={newRx.duration}
+                  onChange={(event) =>
+                    setNewRx((previous) => ({
+                      ...previous,
+                      duration: event.target.value
+                    }))
+                  }
+                  placeholder="Duration"
+                  disabled={Boolean(existingRecord)}
+                />
+              </Field>
+
+              <Field label="Instructions">
+                <Textarea
+                  value={newRx.instructions}
+                  onChange={(event) =>
+                    setNewRx((previous) => ({
+                      ...previous,
+                      instructions: event.target.value
+                    }))
+                  }
+                  placeholder="Additional instructions"
+                  rows={2}
+                  disabled={Boolean(existingRecord)}
+                />
+              </Field>
 
               <Button
                 type="button"
                 variant="secondary"
                 icon="plus"
                 onClick={addRx}
+                disabled={!newRx.medicine.trim() || Boolean(existingRecord)}
               >
-                Add medicine
+                Add Medicine
               </Button>
             </div>
+
+            {rx.length > 0 && (
+              <div className="mt-4 space-y-2">
+                {rx.map((prescription, index) => (
+                  <div
+                    key={`${prescription.medicine}-${index}`}
+                    className="flex items-start justify-between gap-3 rounded-lg border border-line p-3"
+                  >
+                    <div className="min-w-0 text-sm">
+                      <p className="font-medium">{prescription.medicine}</p>
+                      <p className="text-muted">
+                        {[
+                          prescription.dose,
+                          prescription.frequency,
+                          prescription.duration
+                        ].filter(Boolean).join(' · ') || 'Details not provided'}
+                      </p>
+                      {prescription.instructions && (
+                        <p className="mt-1 text-xs text-muted">
+                          {prescription.instructions}
+                        </p>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRx((previous) =>
+                          previous.filter((_, itemIndex) => itemIndex !== index)
+                        )
+                      }
+                      className="shrink-0 text-xs text-red-600"
+                      disabled={Boolean(existingRecord)}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </Card>
 
-          {/* Save Consultation */}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => navigate('/appointments')}
-            >
-              Cancel
-            </Button>
+          <Button
+            type="submit"
+            className="w-full"
+            disabled={
+              saving ||
+              ai.status === 'loading' ||
+              Boolean(existingRecord)
+            }
+          >
+            {saving
+              ? 'Saving Consultation...'
+              : existingRecord
+                ? 'Consultation Already Saved'
+                : `Save ${selectedPet.name}'s Consultation`}
+          </Button>
 
-            <Button type="submit">
-              Save and complete visit
-            </Button>
-          </div>
+          {appointmentPets.length > 1 && (
+            <p className="text-center text-xs text-muted">
+              The appointment will be completed after all animals have individual medical records.
+            </p>
+          )}
         </form>
 
-        {/* RIGHT: Larger AI Chat */}
-        <aside className="min-w-0 lg:col-span-7">
-          <Card className="flex flex-col overflow-hidden lg:sticky lg:top-6">
-
+        {/* POLISHED AI CHAT */}
+        <aside className="min-w-0 space-y-6 lg:col-span-7">
+          <Card className="overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
             {/* Chat Header */}
-            <CardHeader
-              title="MedGemma Assistant"
-              action={
-                <Badge tone="blue">
-                  MedGemma · Local
-                </Badge>
-              }
-            />
+            <div className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-slate-800 to-primary-950 p-5 text-white">
+              <div className="absolute -right-10 -top-10 h-36 w-36 rounded-full bg-primary/20 blur-2xl" />
 
-            {/* Pet Context */}
-            <div className="border-b border-line bg-surface px-5 py-4">
-              <div className="flex items-center gap-3">
-                <PetAvatar pet={pet} size="sm" />
+              <div className="relative flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-white/10 shadow-inner">
+                    <Icon name="bot" className="h-7 w-7 text-white" />
+                  </div>
 
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold">
-                    Consultation for {pet.name}
-                  </p>
-
-                  <p className="text-xs text-muted">
-                    {animalSpeciesLabel(pet)}
-                    {pet.breed ? ` · ${pet.breed}` : ''}
-                    {pet.animalCount > 1 ? ` · ${pet.animalCount} animals` : ''}
-                    {pet.dob ? ` · ${ageText(pet.dob)}` : ''}
-                    {pet.weight ? ` · ${pet.weight} kg each` : ''}
-                  </p>
+                  <div>
+                    <h2 className="text-base font-semibold tracking-wide">
+                      MedGemma Assistant
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-300">
+                      Veterinary AI Support
+                    </p>
+                  </div>
                 </div>
+
+                <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 py-1.5">
+                  <span className={`h-2 w-2 rounded-full ${
+                    ai.status === 'loading'
+                      ? 'animate-pulse bg-amber-400'
+                      : ai.status === 'error'
+                        ? 'bg-red-400'
+                        : 'bg-emerald-400'
+                  }`} />
+                  <span className="text-xs font-medium text-white">
+                    {ai.status === 'loading'
+                      ? 'Thinking'
+                      : ai.status === 'error'
+                        ? 'Unavailable'
+                        : 'Ready'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="relative mt-5 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Icon name="pawPrint" className="h-4 w-4 shrink-0 text-primary-300" />
+                  <div className="min-w-0">
+                    <p className="text-[10px] uppercase tracking-wider text-slate-400">
+                      Current patient
+                    </p>
+                    <p className="truncate text-sm font-medium text-white">
+                      {selectedPet.name}
+                    </p>
+                  </div>
+                </div>
+
+                <Badge tone="info">
+                  {animalSpeciesLabel(selectedPet)}
+                </Badge>
               </div>
             </div>
 
-            {/* Chat Messages */}
-            <div className="flex min-h-[500px] max-h-[70vh] flex-col gap-5 overflow-y-auto bg-surface/40 p-5">
+            {/* Safety Notice */}
+            <div className="flex items-start gap-2 border-b border-line bg-amber-50/70 px-4 py-3">
+              <Icon name="shieldCheck" className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+              <p className="text-xs leading-5 text-amber-900">
+                AI provides clinical decision support only. Diagnosis, treatment and prescriptions must be reviewed and approved by a veterinarian.
+              </p>
+            </div>
 
-              {messages.length === 0 && (
-                <div className="flex flex-1 flex-col items-center justify-center py-12 text-center">
-                  <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10">
-                    <Icon
-                      name="sparkles"
-                      className="h-8 w-8 text-primary"
-                    />
+            {/* Chat Conversation */}
+            <div className="flex min-h-[380px] max-h-[560px] flex-col overflow-y-auto bg-slate-50/80 p-4 sm:p-5">
+              {messages.length === 0 ? (
+                <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
+                  <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-3xl border border-primary/10 bg-white shadow-sm">
+                    <Icon name="stethoscope" className="h-8 w-8 text-primary" />
                   </div>
 
-                  <h3 className="text-lg font-semibold">
-                    Welcome to MedGemma
+                  <h3 className="text-lg font-semibold text-ink">
+                    How can I help today?
                   </h3>
 
                   <p className="mt-2 max-w-sm text-sm leading-6 text-muted">
-                    Your local AI veterinary assistant. Ask a question
-                    or review health details saved during registration.
-                    MedGemma downloads once on first use; later requests
-                    use the local model.
+                    Analyze {selectedPet.name}'s health information, review medical history or ask a veterinary question.
                   </p>
+
+                  <div className="mt-6 grid w-full max-w-md gap-2 text-left sm:grid-cols-2">
+                    {suggestedPrompts.map((item) => (
+                      <button
+                        key={item.title}
+                        type="button"
+                        disabled={ai.status === 'loading'}
+                        onClick={() => sendToAI(item.prompt, true)}
+                        className="group rounded-xl border border-line bg-white p-3 text-left transition hover:border-primary/40 hover:bg-primary/5 hover:shadow-sm disabled:opacity-50"
+                      >
+                        <div className="flex items-center gap-2">
+                          <Icon name={item.icon} className="h-4 w-4 text-primary" />
+                          <span className="text-sm font-medium text-ink">
+                            {item.title}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-xs leading-5 text-muted">
+                          {item.prompt}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
 
                   <Button
                     type="button"
-                    className="mt-5"
+                    className="mt-6"
                     icon="sparkles"
                     onClick={ask}
                     disabled={ai.status === 'loading'}
                   >
-                    Review registered details
+                    Start AI Analysis
                   </Button>
                 </div>
-              )}
+              ) : (
+                <div className="space-y-5">
+                  {messages.map((message, index) => (
+                    <div
+                      key={index}
+                      className={`flex gap-2.5 ${
+                        message.role === 'user'
+                          ? 'flex-row-reverse'
+                          : 'flex-row'
+                      }`}
+                    >
+                      <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                        message.role === 'user'
+                          ? 'bg-primary text-white'
+                          : 'border border-primary/10 bg-white text-primary shadow-sm'
+                      }`}>
+                        <Icon
+                          name={message.role === 'user' ? 'user' : 'bot'}
+                          className="h-4 w-4"
+                        />
+                      </div>
 
-              {messages
-                .filter(
-                  (message) =>
-                    !(message.role === 'assistant' && message.streaming && !message.content)
-                )
-                .map((message, index) => (
-                <div
-                  key={index}
-                  className={`flex gap-3 ${
-                    message.role === 'user'
-                      ? 'justify-end'
-                      : 'justify-start'
-                  }`}
-                >
-                  {message.role === 'assistant' && (
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10">
-                      <Icon
-                        name="bot"
-                        className="h-5 w-5 text-primary"
-                      />
+                      <div className={`min-w-0 max-w-[88%] ${
+                        message.role === 'user' ? 'text-right' : 'text-left'
+                      }`}>
+                        <p className="mb-1.5 px-1 text-[11px] font-semibold text-muted">
+                          {message.role === 'user' ? 'You' : 'MedGemma'}
+                        </p>
+
+                        <div className={`rounded-2xl px-4 py-3 text-left shadow-sm ${
+                          message.role === 'user'
+                            ? 'rounded-tr-sm bg-primary text-white'
+                            : 'rounded-tl-sm border border-line bg-white text-ink'
+                        }`}>
+                          <div className="break-words text-sm leading-7">
+                            {message.role === 'assistant'
+                              ? renderAssistantContent(message.content)
+                              : message.content}
+
+                            {message.streaming && (
+                              <span className="ml-1 inline-block h-4 w-1 animate-pulse rounded-sm bg-primary align-middle" />
+                            )}
+                          </div>
+
+                          {message.stopped && (
+                            <p className="mt-2 border-t border-line pt-2 text-xs text-muted">
+                              Response stopped. This answer may be incomplete.
+                            </p>
+                          )}
+
+                          {message.error && (
+                            <p className="mt-2 text-xs text-red-600">
+                              AI service error. Please try again.
+                            </p>
+                          )}
+                        </div>
+
+                        {message.role === 'assistant' && message.content && (
+                          <div className="mt-1.5 flex items-center gap-3 px-1">
+                            <button
+                              type="button"
+                              onClick={() => copyMessage(
+                                plainAssistantContent(message.content),
+                                index
+                              )}
+                              className="inline-flex items-center gap-1 text-xs text-muted transition hover:text-primary"
+                            >
+                              <Icon
+                                name={copiedIndex === index ? 'check' : 'copy'}
+                                className="h-3.5 w-3.5"
+                              />
+                              {copiedIndex === index ? 'Copied' : 'Copy'}
+                            </button>
+
+                            {message.source && (
+                              <span className="text-[10px] text-muted">
+                                Source: {message.source}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  )}
+                  ))}
 
-                  <div
-                    className={`min-w-0 max-w-[90%] rounded-2xl px-4 py-4 shadow-sm ${
-                      message.role === 'user'
-                        ? 'rounded-br-sm bg-brand-50 text-black'
-                        : 'rounded-bl-sm border border-line bg-white text-ink'
-                    }`}
-                  >
-                    <p className="mb-2 text-xs font-semibold opacity-70">
-                      {message.role === 'user'
-                        ? 'You'
-                        : 'MedGemma'}
-                    </p>
+                  {ai.status === 'loading' &&
+                    !messages.some(
+                      (message) => message.streaming && message.content
+                    ) && (
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-primary/10 bg-white text-primary">
+                          <Icon name="bot" className="h-4 w-4" />
+                        </div>
 
-                    <div className="whitespace-pre-wrap break-words text-sm leading-7">
-                      {message.role === 'assistant'
-                        ? renderAssistantContent(message.content)
-                        : message.content}
-                    </div>
-
-                    {message.role === 'assistant' && (
-                      <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-3">
-                        <span className="text-xs text-muted">
-                          AI response
-                        </span>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            copyMessage(
-                              plainAssistantContent(message.content),
-                              index
-                            )
-                          }
-                          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium text-muted hover:bg-surface hover:text-ink"
-                        >
-                          <Icon
-                            name={
-                              copiedIndex === index
-                                ? 'check'
-                                : 'copy'
-                            }
-                            className="h-4 w-4"
-                          />
-
-                          {copiedIndex === index
-                            ? 'Copied!'
-                            : 'Copy'}
-                        </button>
+                        <div className="rounded-2xl rounded-tl-sm border border-line bg-white px-4 py-3 shadow-sm">
+                          <div className="flex items-center gap-2">
+                            <span className="flex gap-1">
+                              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary" />
+                              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary [animation-delay:150ms]" />
+                              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary [animation-delay:300ms]" />
+                            </span>
+                            <span className="text-xs text-muted">
+                              {modelStatus?.status === 'downloading'
+                                ? 'Loading MedGemma model...'
+                                : 'MedGemma is thinking...'}
+                            </span>
+                          </div>
+                        </div>
                       </div>
                     )}
-                  </div>
-                </div>
-              ))}
-
-              {/* Typing Indicator */}
-              {ai.status === 'loading' &&
-                !messages.some((message) => message.streaming && message.content) && (
-                <div className="flex items-start gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10">
-                    <Icon
-                      name="bot"
-                      className="h-5 w-5 text-primary"
-                    />
-                  </div>
-
-                  <div className="rounded-2xl rounded-bl-sm border border-line bg-white px-5 py-4">
-                    <div className="flex items-center gap-2" role="status" aria-live="polite">
-                      {modelStatus?.status !== 'error' && (
-                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" />
-                      )}
-
-                      <span className="text-sm text-muted">
-                        {modelStatus?.status === 'downloading' && modelStatus.total
-                          ? `Downloading MedGemma (${Math.floor(modelStatus.completed / modelStatus.total * 100)}%)...`
-                          : modelStatus?.status === 'downloading'
-                            ? 'Downloading MedGemma...'
-                            : modelStatus?.status === 'error'
-                              ? `Unable to check or load MedGemma: ${modelStatus.error}`
-                              : 'Loading...'}
-                      </span>
-                    </div>
-                  </div>
                 </div>
               )}
+
+              <div ref={messagesEndRef} />
             </div>
 
-            {/* Chat Input */}
+            {/* Chat Composer */}
             <form
               onSubmit={sendMessage}
               className="border-t border-line bg-white p-4"
             >
-              <div className="flex items-end gap-3">
-                <div className="min-w-0 flex-1">
-                  <Textarea
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    placeholder="Message MedGemma..."
-                    rows={2}
-                  />
-                </div>
+              <div className="rounded-2xl border border-line bg-slate-50 p-2 transition focus-within:border-primary/40 focus-within:ring-2 focus-within:ring-primary/10">
+                <Textarea
+                  value={chatInput}
+                  onChange={(event) => setChatInput(event.target.value)}
+                  placeholder={`Ask MedGemma about ${selectedPet.name}...`}
+                  rows={2}
+                  disabled={ai.status === 'loading'}
+                />
 
-                <Button
-                  type="submit"
-                  icon="send"
-                  disabled={
-                    !chatInput.trim() ||
-                    ai.status === 'loading'
-                  }
-                  className="shrink-0"
-                >
-                  Send
-                </Button>
+                <div className="mt-2 flex items-center justify-between gap-2 border-t border-line pt-2">
+                  <span className="px-1 text-[10px] text-muted">
+                    AI responses require veterinarian review
+                  </span>
+
+                  {ai.status === 'loading' ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      icon="square"
+                      onClick={stopGeneration}
+                    >
+                      Stop
+                    </Button>
+                  ) : (
+                    <Button
+                      type="submit"
+                      size="sm"
+                      icon="send"
+                      disabled={!chatInput.trim()}
+                    >
+                      Send
+                    </Button>
+                  )}
+                </div>
               </div>
 
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-muted">
-                  Powered by local Ollama
+              <div className="mt-3 flex items-center justify-between gap-2">
+                <span className="text-[10px] text-muted">
+                  Powered by local AI
                 </span>
 
                 <button
                   type="button"
                   onClick={ask}
                   disabled={ai.status === 'loading'}
-                  className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline disabled:opacity-40"
                 >
-                  <Icon
-                    name="refreshCw"
-                    className="mr-1 inline h-3 w-3"
-                  />
+                  <Icon name="refreshCw" className="h-3.5 w-3.5" />
                   New analysis
                 </button>
               </div>
@@ -757,24 +1508,28 @@ Please answer the follow-up question using the animal information and previous c
 
             {/* Veterinarian Review */}
             {ai.status === 'done' && ai.data?.answer && (
-              <div className="border-t border-line p-5">
-                <h3 className="mb-2 text-sm font-semibold">
-                  Veterinarian Review
-                </h3>
+              <div className="border-t border-line bg-white p-5">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                    <Icon name="clipboardCheck" className="h-5 w-5" />
+                  </div>
 
-                <p className="mb-3 text-xs leading-5 text-muted">
-                  Review the AI conversation and record your decision.
-                  This does not automatically save a diagnosis or treatment.
-                </p>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-semibold text-ink">
+                      Veterinarian Review
+                    </h3>
+                    <p className="mt-1 text-xs leading-5 text-muted">
+                      Review the AI response and record your decision. The final clinical decision remains with the veterinarian.
+                    </p>
+                  </div>
+                </div>
 
-                <div className="flex flex-wrap gap-2">
+                <div className="mt-4 flex flex-wrap gap-2">
                   <Button
                     size="sm"
                     variant="secondary"
                     icon="check"
-                    onClick={() =>
-                      decide('analysis', 'accepted')
-                    }
+                    onClick={() => decide('analysis', 'accepted')}
                   >
                     Accept Review
                   </Button>
@@ -783,9 +1538,7 @@ Please answer the follow-up question using the animal information and previous c
                     size="sm"
                     variant="ghost"
                     icon="x"
-                    onClick={() =>
-                      decide('analysis', 'rejected')
-                    }
+                    onClick={() => decide('analysis', 'rejected')}
                   >
                     Reject Review
                   </Button>
