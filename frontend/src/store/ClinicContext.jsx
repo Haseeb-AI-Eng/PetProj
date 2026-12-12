@@ -58,32 +58,86 @@ const normalizePet = (p) => ({
 const normalizeDoctor = (doctor) => ({
   id: String(doctor.id),
   name: doctor.full_name ?? '',
-  specialization:
-    doctor.specialization ?? 'General Practice',
+  specialization: doctor.specialization ?? 'General Practice',
   email: doctor.email ?? '',
   phone: doctor.phone ?? '',
 })
 
-const normalizeAppointment = (a) => ({
-  id: String(a.id),
-  petId: String(a.pet_id),
-  doctorId: String(a.veterinarian_id),
-  receptionistId: a.receptionist_id
-    ? String(a.receptionist_id)
+// APPOINTMENT NORMALIZER
+
+const normalizeAppointment = (a) => {
+  const pets = Array.isArray(a.pets)
+    ? a.pets.map((pet) => ({
+        id: String(pet.id),
+        name: pet.name ?? '',
+        species: pet.species ?? '',
+        animalCount: Number(pet.animal_count ?? 1),
+      }))
+    : []
+
+  const petId = String(a.pet_id ?? pets[0]?.id ?? '')
+
+  return {
+    id: String(a.id),
+    petId,
+    petIds: pets.length
+      ? pets.map((pet) => pet.id)
+      : [petId],
+    pets,
+    doctorId: String(a.veterinarian_id),
+    receptionistId: a.receptionist_id
+      ? String(a.receptionist_id)
+      : '',
+    date: String(a.appointment_date).slice(0, 10),
+    time: String(a.appointment_time).slice(0, 5),
+    reason: a.reason ?? '',
+    status: ({
+      scheduled: 'Pending',
+      confirmed: 'Confirmed',
+      completed: 'Completed',
+      cancelled: 'Cancelled',
+      no_show: 'No Show',
+    })[String(a.status).toLowerCase()] ?? a.status,
+    petName: a.pet_name ?? pets[0]?.name ?? '',
+    doctorName: a.veterinarian_name ?? '',
+    receptionistName: a.receptionist_name ?? '',
+    visitType: a.visit_type ?? 'clinic',
+    visitAddress: a.visit_address ?? '',
+    visitCity: a.visit_city ?? '',
+    contactPerson: a.contact_person ?? '',
+    contactPhone: a.contact_phone ?? '',
+    estimatedDurationMinutes: Number(
+      a.estimated_duration_minutes ?? 30
+    ),
+  }
+}
+
+// MEDICAL RECORD NORMALIZER
+
+const normalizeMedicalRecord = (record) => ({
+  id: String(record.id),
+  appointmentId: record.appointment_id
+    ? String(record.appointment_id)
     : '',
-  date: String(a.appointment_date).slice(0, 10),
-  time: String(a.appointment_time).slice(0, 5),
-  reason: a.reason ?? '',
-  status: ({
-    scheduled: 'Pending',
-    confirmed: 'Confirmed',
-    completed: 'Completed',
-    cancelled: 'Cancelled',
-    no_show: 'No Show',
-  })[String(a.status).toLowerCase()] ?? a.status,
-  petName: a.pet_name ?? '',
-  doctorName: a.veterinarian_name ?? '',
-  receptionistName: a.receptionist_name ?? '',
+  petId: String(record.pet_id),
+  doctorId: record.veterinarian_id
+    ? String(record.veterinarian_id)
+    : '',
+  date: record.record_date
+    ? String(record.record_date).slice(0, 10)
+    : record.created_at
+      ? String(record.created_at).slice(0, 10)
+      : '',
+  symptoms: record.symptoms ?? '',
+  diagnosis: record.diagnosis ?? '',
+  treatment: record.treatment ?? '',
+  weight: Number(record.weight ?? 0),
+  notes: record.notes ?? '',
+  petName: record.pet_name ?? '',
+  veterinarianName: record.veterinarian_name ?? '',
+  prescriptions: Array.isArray(record.prescriptions)
+    ? record.prescriptions
+    : [],
 })
 
 // VACCINATION NORMALIZER
@@ -211,6 +265,7 @@ export function ClinicProvider({ children }) {
       setPets([])
       setDoctors([])
       setAppointments([])
+      setRecords([])
       setInvoices([])
       setPayments([])
       setVaccinations([])
@@ -228,6 +283,7 @@ export function ClinicProvider({ children }) {
         : [{ key: 'owners', url: '/owners' }]),
       { key: 'pets', url: '/pets' },
       { key: 'appointments', url: '/appointments' },
+      { key: 'medicalRecords', url: '/medical-records' },
       { key: 'vaccinations', url: '/vaccinations' },
       ...(['admin', 'receptionist'].includes(user.role)
         ? [
@@ -273,15 +329,25 @@ export function ClinicProvider({ children }) {
       // PETS
 
       if (data.pets) {
-        const loadedPets = (data.pets.pets || []).map(normalizePet)
+        const loadedPets = (
+          data.pets.pets || []
+        ).map(normalizePet)
+
         setPets((currentPets) => {
-          if (currentPetMutation === petMutationVersion.current) {
+          if (
+            currentPetMutation === petMutationVersion.current
+          ) {
             return loadedPets
           }
 
-          const loadedIds = new Set(loadedPets.map((pet) => pet.id))
+          const loadedIds = new Set(
+            loadedPets.map((pet) => pet.id)
+          )
+
           return [
-            ...currentPets.filter((pet) => !loadedIds.has(pet.id)),
+            ...currentPets.filter(
+              (pet) => !loadedIds.has(pet.id)
+            ),
             ...loadedPets,
           ]
         })
@@ -306,6 +372,16 @@ export function ClinicProvider({ children }) {
         setAppointments(
           (data.appointments.appointments || []).map(
             normalizeAppointment
+          )
+        )
+      }
+
+      // MEDICAL RECORDS
+
+      if (data.medicalRecords) {
+        setRecords(
+          (data.medicalRecords.medical_records || []).map(
+            normalizeMedicalRecord
           )
         )
       }
@@ -409,7 +485,10 @@ export function ClinicProvider({ children }) {
         owner_id: Number(p.ownerId),
         name: p.name.trim(),
         species: p.species,
-        species_details: p.species === 'Other' ? p.speciesDetails || '' : '',
+        species_details:
+          p.species === 'Other'
+            ? p.speciesDetails || ''
+            : '',
         animal_count: Number(p.animalCount || 1),
         breed: p.breed || '',
         gender: p.gender,
@@ -436,14 +515,54 @@ export function ClinicProvider({ children }) {
   // APPOINTMENT SLOT CHECK
 
   const isSlotTaken = useCallback(
-    (doctorId, date, time) =>
-      appointments.some(
-        (a) =>
-          String(a.doctorId) === String(doctorId) &&
-          a.date === date &&
-          a.time === time &&
-          ['Pending', 'Confirmed'].includes(a.status)
-      ),
+    (
+      doctorId,
+      date,
+      time,
+      duration = 30,
+      excludeId = null
+    ) => {
+      const [hours, minutes] = String(time)
+        .slice(0, 5)
+        .split(':')
+        .map(Number)
+
+      const startMinutes = hours * 60 + minutes
+      const endMinutes =
+        startMinutes + Number(duration || 30)
+
+      return appointments.some((a) => {
+        if (
+          String(a.doctorId) !== String(doctorId) ||
+          a.date !== date ||
+          !['Pending', 'Confirmed'].includes(a.status) ||
+          (
+            excludeId !== null &&
+            String(a.id) === String(excludeId)
+          )
+        ) {
+          return false
+        }
+
+        const [existingHours, existingMinutes] =
+          String(a.time)
+            .slice(0, 5)
+            .split(':')
+            .map(Number)
+
+        const existingStart =
+          existingHours * 60 + existingMinutes
+
+        const existingEnd =
+          existingStart +
+          Number(a.estimatedDurationMinutes || 30)
+
+        return (
+          startMinutes < existingEnd &&
+          endMinutes > existingStart
+        )
+      })
+    },
     [appointments]
   )
 
@@ -453,9 +572,15 @@ export function ClinicProvider({ children }) {
     async (a) => {
       console.log('Appointment form received:', a)
 
-      const petId = String(
-        a?.petId ?? a?.pet_id ?? ''
-      ).trim()
+      const petIds = (
+        Array.isArray(a?.petIds)
+          ? a.petIds
+          : Array.isArray(a?.pet_ids)
+            ? a.pet_ids
+            : a?.petId || a?.pet_id
+              ? [a.petId ?? a.pet_id]
+              : []
+      ).map((id) => String(id).trim())
 
       const doctorId = String(
         a?.doctorId ??
@@ -474,8 +599,33 @@ export function ClinicProvider({ children }) {
 
       const reason = String(a?.reason ?? '').trim()
 
+      const visitType =
+        a?.visitType ?? a?.visit_type ?? 'clinic'
+
+      const visitAddress = String(
+        a?.visitAddress ?? a?.visit_address ?? ''
+      ).trim()
+
+      const visitCity = String(
+        a?.visitCity ?? a?.visit_city ?? ''
+      ).trim()
+
+      const contactPerson = String(
+        a?.contactPerson ?? a?.contact_person ?? ''
+      ).trim()
+
+      const contactPhone = String(
+        a?.contactPhone ?? a?.contact_phone ?? ''
+      ).trim()
+
+      const duration = Number(
+        a?.estimatedDurationMinutes ??
+        a?.estimated_duration_minutes ??
+        30
+      )
+
       if (
-        !petId ||
+        petIds.length === 0 ||
         !doctorId ||
         !appointmentDate ||
         !appointmentTime
@@ -483,14 +633,20 @@ export function ClinicProvider({ children }) {
         return {
           ok: false,
           error:
-            'Please select an animal, veterinarian, date, and time slot.',
+            'Please select animal(s), veterinarian, date and time.',
         }
       }
 
-      if (!/^\d+$/.test(petId) || Number(petId) <= 0) {
+      if (
+        petIds.some(
+          (id) => !/^\d+$/.test(id) || Number(id) <= 0
+        ) ||
+        new Set(petIds).size !== petIds.length
+      ) {
         return {
           ok: false,
-          error: 'Please select a valid animal.',
+          error:
+            'Please select valid animals without duplicates.',
         }
       }
 
@@ -504,7 +660,41 @@ export function ClinicProvider({ children }) {
         }
       }
 
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(appointmentDate)) {
+      if (
+        !['clinic', 'farm', 'home'].includes(visitType)
+      ) {
+        return {
+          ok: false,
+          error: 'Please select a valid visit type.',
+        }
+      }
+
+      if (
+        !Number.isInteger(duration) ||
+        duration < 15 ||
+        duration > 1440
+      ) {
+        return {
+          ok: false,
+          error:
+            'Duration must be between 15 and 1440 minutes.',
+        }
+      }
+
+      if (
+        visitType !== 'clinic' &&
+        !visitAddress
+      ) {
+        return {
+          ok: false,
+          error:
+            'Address is required for farm and home visits.',
+        }
+      }
+
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(appointmentDate)
+      ) {
         return {
           ok: false,
           error: 'Please select a valid appointment date.',
@@ -516,7 +706,9 @@ export function ClinicProvider({ children }) {
           ? `${appointmentTime}:00`
           : appointmentTime
 
-      if (!/^\d{2}:\d{2}:\d{2}$/.test(normalizedTime)) {
+      if (
+        !/^\d{2}:\d{2}:\d{2}$/.test(normalizedTime)
+      ) {
         return {
           ok: false,
           error: 'Please select a valid appointment time.',
@@ -534,18 +726,19 @@ export function ClinicProvider({ children }) {
         isSlotTaken(
           doctorId,
           appointmentDate,
-          normalizedTime.slice(0, 5)
+          normalizedTime,
+          duration
         )
       ) {
         return {
           ok: false,
           error:
-            'That slot is already booked for this doctor.',
+            'This doctor already has an overlapping appointment.',
         }
       }
 
       const payload = {
-        pet_id: Number(petId),
+        pet_ids: petIds.map(Number),
         veterinarian_id: Number(doctorId),
         receptionist_id:
           user?.role === 'receptionist' && user?.id
@@ -554,6 +747,12 @@ export function ClinicProvider({ children }) {
         appointment_date: appointmentDate,
         appointment_time: normalizedTime,
         reason: reason || '',
+        visit_type: visitType,
+        visit_address: visitAddress || null,
+        visit_city: visitCity || null,
+        contact_person: contactPerson || null,
+        contact_phone: contactPhone || null,
+        estimated_duration_minutes: duration,
       }
 
       console.log('Final appointment payload:', payload)
@@ -587,12 +786,16 @@ export function ClinicProvider({ children }) {
           appointment,
         }
       } catch (error) {
-        console.error('Book appointment API error:', error)
+        console.error(
+          'Book appointment API error:',
+          error
+        )
 
         return {
           ok: false,
           error:
-            error.message || 'Failed to book appointment.',
+            error.message ||
+            'Failed to book appointment.',
         }
       }
     },
@@ -616,6 +819,12 @@ export function ClinicProvider({ children }) {
             }),
           }
         )
+
+        if (!result?.appointment) {
+          throw new Error(
+            'Server did not return the updated appointment.'
+          )
+        }
 
         const updatedAppointment = normalizeAppointment(
           result.appointment
@@ -642,40 +851,290 @@ export function ClinicProvider({ children }) {
     []
   )
 
-  // CONSULTATION (RECORDS CURRENTLY LOCAL)
+  // SAVE CONSULTATION TO DATABASE
 
   const saveConsultation = useCallback(
-    ({ appointment, prescriptions, ai }) => {
-      setRecords((list) => [
-        {
-          id: `r${Date.now()}`,
-          appointmentId: appointment.id,
-          petId: appointment.petId,
-          doctorId: appointment.doctorId,
-          date: appointment.date,
-          prescriptions,
-        },
-        ...list,
-      ])
-
-      setAppointmentStatus(
-        appointment.id,
-        'Completed'
+    async ({
+      appointment,
+      petId,
+      form = {},
+      prescriptions = [],
+      ai,
+      symptoms = '',
+      diagnosis = '',
+      treatment = '',
+      notes = '',
+    }) => {
+      const selectedPetId = String(
+        petId || appointment?.petId || ''
       )
 
-      if (ai) {
-        setAiLog((list) => [
+      if (!appointment?.id || !selectedPetId) {
+        return {
+          ok: false,
+          error: 'Appointment and animal are required.',
+        }
+      }
+
+      const appointmentPetIds =
+        Array.isArray(appointment.petIds) &&
+        appointment.petIds.length > 0
+          ? appointment.petIds.map(String)
+          : [String(appointment.petId)]
+
+      if (!appointmentPetIds.includes(selectedPetId)) {
+        return {
+          ok: false,
+          error:
+            'This animal is not part of the appointment.',
+        }
+      }
+
+      const selectedPet = pets.find(
+        (pet) => String(pet.id) === selectedPetId
+      )
+
+      if (!selectedPet) {
+        return {
+          ok: false,
+          error: 'Animal record not found.',
+        }
+      }
+
+      const finalSymptoms = String(
+        form.symptoms ?? symptoms ?? ''
+      ).trim()
+
+      const finalDiagnosis = String(
+        form.diagnosis ?? diagnosis ?? ''
+      ).trim()
+
+      const finalTreatment = String(
+        form.treatment ?? treatment ?? ''
+      ).trim()
+
+      const finalNotes = String(
+        form.notes ?? notes ?? ''
+      ).trim()
+
+      const finalWeight =
+        form.weight !== undefined &&
+        form.weight !== ''
+          ? Number(form.weight)
+          : selectedPet.weight || null
+
+      if (!finalSymptoms) {
+        return {
+          ok: false,
+          error: 'Symptoms are required.',
+        }
+      }
+
+      if (!finalDiagnosis) {
+        return {
+          ok: false,
+          error: 'Diagnosis is required.',
+        }
+      }
+
+      if (
+        finalWeight !== null &&
+        (
+          !Number.isFinite(finalWeight) ||
+          finalWeight < 0
+        )
+      ) {
+        return {
+          ok: false,
+          error: 'Please enter a valid animal weight.',
+        }
+      }
+
+      const existingRecord = records.find(
+        (record) =>
+          String(record.appointmentId) ===
+            String(appointment.id) &&
+          String(record.petId) === selectedPetId
+      )
+
+      if (existingRecord) {
+        return {
+          ok: false,
+          error:
+            'A consultation record already exists for this animal and appointment. Refresh the page before trying again.',
+        }
+      }
+
+      try {
+        // STEP 1: SAVE MEDICAL RECORD
+
+        const recordResult = await apiRequest(
+          '/medical-records',
           {
-            id: `l${Date.now()}`,
-            petId: appointment.petId,
-            date: appointment.date,
-            ...ai,
-          },
+            method: 'POST',
+            body: JSON.stringify({
+              pet_id: Number(selectedPetId),
+              appointment_id: Number(appointment.id),
+              veterinarian_id: Number(appointment.doctorId),
+              symptoms: finalSymptoms,
+              diagnosis: finalDiagnosis,
+              treatment: finalTreatment,
+              weight: finalWeight,
+              notes: finalNotes,
+            }),
+          }
+        )
+
+        const savedRecord =
+          recordResult?.medical_record
+
+        if (!savedRecord?.id) {
+          throw new Error(
+            'Medical record was not returned by the server.'
+          )
+        }
+
+        // STEP 2: SAVE VETERINARIAN-ENTERED PRESCRIPTIONS
+
+        const validPrescriptions = (
+          Array.isArray(prescriptions)
+            ? prescriptions
+            : []
+        )
+          .filter((item) =>
+            String(item?.medicine ?? item?.medicine_name ?? '').trim()
+          )
+          .map((item) => ({
+            medicine_name: String(
+              item.medicine ?? item.medicine_name ?? ''
+            ).trim(),
+            dosage: String(
+              item.dose ?? item.dosage ?? ''
+            ).trim(),
+            frequency: String(
+              item.frequency ?? ''
+            ).trim(),
+            duration: String(
+              item.duration ?? ''
+            ).trim(),
+            instructions: String(
+              item.instructions ?? ''
+            ).trim(),
+          }))
+
+        let prescriptionWarning = ''
+
+        if (validPrescriptions.length > 0) {
+          try {
+            await apiRequest('/prescriptions', {
+              method: 'POST',
+              body: JSON.stringify({
+                medical_record_id: Number(savedRecord.id),
+                veterinarian_id: Number(appointment.doctorId),
+                prescribed_date: today(),
+                instructions: '',
+                medicines: validPrescriptions,
+              }),
+            })
+          } catch (prescriptionError) {
+            prescriptionWarning =
+              prescriptionError.message ||
+              'Medical record saved, but prescription saving failed.'
+          }
+        }
+
+        // STEP 3: UPDATE LOCAL MEDICAL RECORDS
+
+        const normalizedRecord = normalizeMedicalRecord({
+          ...savedRecord,
+          pet_id: savedRecord.pet_id ?? selectedPetId,
+          appointment_id:
+            savedRecord.appointment_id ?? appointment.id,
+          veterinarian_id:
+            savedRecord.veterinarian_id ?? appointment.doctorId,
+          prescriptions: validPrescriptions,
+        })
+
+        setRecords((list) => [
+          normalizedRecord,
           ...list,
         ])
+
+        // STEP 4: SAVE AI AUDIT INFORMATION LOCALLY ONLY
+
+        if (ai) {
+          setAiLog((list) => [
+            {
+              id: `l${Date.now()}-${selectedPetId}`,
+              appointmentId: String(appointment.id),
+              petId: selectedPetId,
+              date: appointment.date,
+              ...ai,
+            },
+            ...list,
+          ])
+        }
+
+        // STEP 5: CHECK OTHER ANIMALS IN THIS APPOINTMENT
+
+        const consultedIds = new Set(
+          records
+            .filter(
+              (record) =>
+                String(record.appointmentId) ===
+                String(appointment.id)
+            )
+            .map((record) => String(record.petId))
+        )
+
+        consultedIds.add(selectedPetId)
+
+        const allAnimalsConsulted =
+          appointmentPetIds.every((id) =>
+            consultedIds.has(id)
+          )
+
+        // STEP 6: COMPLETE APPOINTMENT ONLY WHEN ALL ANIMALS ARE DONE
+
+        let statusWarning = ''
+
+        if (allAnimalsConsulted) {
+          const statusResult = await setAppointmentStatus(
+            appointment.id,
+            'Completed'
+          )
+
+          if (!statusResult.ok) {
+            statusWarning =
+              statusResult.error ||
+              'Medical record saved, but appointment status update failed.'
+          }
+        }
+
+        return {
+          ok: true,
+          record: normalizedRecord,
+          allAnimalsConsulted,
+          warning: [
+            prescriptionWarning,
+            statusWarning,
+          ].filter(Boolean).join(' '),
+        }
+      } catch (error) {
+        console.error(
+          'Save consultation error:',
+          error
+        )
+
+        return {
+          ok: false,
+          error:
+            error.message ||
+            'Failed to save consultation.',
+        }
       }
     },
-    [setAppointmentStatus]
+    [pets, records, setAppointmentStatus]
   )
 
   // RECORD PAYMENT IN DATABASE
@@ -741,20 +1200,80 @@ export function ClinicProvider({ children }) {
     [user?.id]
   )
 
-  // ADD VACCINATION (CURRENTLY LOCAL)
+  // ADD VACCINATION TO DATABASE
 
-  const addVaccination = useCallback((v) => {
-    setVaccinations((list) => [
-      {
-        id: `v${Date.now()}`,
-        reminded: false,
-        ...v,
-      },
-      ...list,
-    ])
+  const addVaccination = useCallback(async (v) => {
+    const petId = Number(v.petId ?? v.pet_id)
+    const vaccineName = String(
+      v.vaccine ?? v.vaccine_name ?? ''
+    ).trim()
+
+    const vaccinationDate = String(
+      v.date ?? v.vaccination_date ?? ''
+    ).trim()
+
+    if (
+      !Number.isInteger(petId) ||
+      petId <= 0 ||
+      !vaccineName ||
+      !vaccinationDate
+    ) {
+      return {
+        ok: false,
+        error:
+          'Animal, vaccine name and vaccination date are required.',
+      }
+    }
+
+    try {
+      const result = await apiRequest('/vaccinations', {
+        method: 'POST',
+        body: JSON.stringify({
+          pet_id: petId,
+          veterinarian_id:
+            v.veterinarianId || v.veterinarian_id
+              ? Number(v.veterinarianId ?? v.veterinarian_id)
+              : null,
+          vaccine_name: vaccineName,
+          vaccination_date: vaccinationDate,
+          next_due_date:
+            v.nextDue || v.next_due_date || null,
+          notes: v.notes || '',
+        }),
+      })
+
+      if (!result?.vaccination?.id) {
+        throw new Error(
+          'Vaccination was not returned by the server.'
+        )
+      }
+
+      const vaccination = normalizeVaccination(
+        result.vaccination
+      )
+
+      setVaccinations((list) => [
+        vaccination,
+        ...list,
+      ])
+
+      return {
+        ok: true,
+        vaccination,
+      }
+    } catch (error) {
+      console.error('Add vaccination error:', error)
+
+      return {
+        ok: false,
+        error:
+          error.message ||
+          'Failed to save vaccination.',
+      }
+    }
   }, [])
 
-  // MARK VACCINATION REMINDER (CURRENTLY LOCAL)
+  // MARK VACCINATION REMINDER (LOCAL ONLY)
 
   const markReminded = useCallback((id) => {
     setVaccinations((list) =>
