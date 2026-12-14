@@ -5,28 +5,29 @@ import { Link } from '../router'
 import { NAV_BY_ROLE, ROLE_LABEL, useAuth } from '../store/AuthContext'
 
 const NAV = {
-  dashboard: { label: 'Dashboard', icon: 'dashboard', to: '/dashboard' },
-  owners: { label: 'Owners', icon: 'users', to: '/owners' },
-  pets: { label: 'Animals', icon: 'paw', to: '/pets' },
-  appointments: { label: 'Appointments', icon: 'calendar', to: '/appointments' },
-  'farm-visits': { label: 'Farm visits', icon: 'stethoscope', to: '/farm-visits' },
-  billing: { label: 'Billing', icon: 'receipt', to: '/billing' },
-  vaccinations: { label: 'Vaccinations', icon: 'syringe', to: '/vaccinations' },
-  staff: { label: 'Staff Management', icon: 'users', to: '/staff' },
+  dashboard: { label: 'Dashboard', icon: 'dashboard', to: '/dashboard', group: 'Overview' },
+  owners: { label: 'Pet Owners', icon: 'users', to: '/owners', group: 'Management' },
+  pets: { label: 'Animals', icon: 'paw', to: '/pets', group: 'Management' },
+  appointments: { label: 'Appointments', icon: 'calendar', to: '/appointments', group: 'Clinical' },
+  'farm-visits': { label: 'Farm Visits', icon: 'stethoscope', to: '/farm-visits', group: 'Clinical' },
+  vaccinations: { label: 'Vaccinations', icon: 'syringe', to: '/vaccinations', group: 'Clinical' },
+  billing: { label: 'Billing & Invoices', icon: 'receipt', to: '/billing', group: 'Finance' },
+  staff: { label: 'Staff Management', icon: 'users', to: '/staff', group: 'Administration' },
 }
 
 export default function AppLayout({ path, children }) {
   const { user, logout } = useAuth()
   const [open, setOpen] = useState(false)
   const isOwner = user?.role === 'owner'
+  const role = user?.role || 'owner'
 
-  const items = (NAV_BY_ROLE[user.role] || [])
-    .map((k) => NAV[k])
+  const items = (NAV_BY_ROLE[role] || [])
+    .map((key) => NAV[key])
     .filter(Boolean)
     .map((item) => {
       if (!isOwner) return item
-      if (item.to === '/pets') return { ...item, label: 'My animals' }
-      if (item.to === '/billing') return { ...item, label: 'Invoices' }
+      if (item.to === '/pets') return { ...item, label: 'My Animals' }
+      if (item.to === '/billing') return { ...item, label: 'My Invoices' }
       return item
     })
 
@@ -35,99 +36,149 @@ export default function AppLayout({ path, children }) {
     path.startsWith(to + '/') ||
     (to === '/appointments' && path.startsWith('/consultation'))
 
+  const currentPage = items.find((item) => active(item.to))
+  const initials = (user?.name || 'U')
+    .replace(/^Dr\.\s*/i, '')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase()
+
+  const brand = isOwner ? 'PawCare AI' : 'PawCare AI'
+  const groups = [...new Set(items.map((item) => item.group))]
+
   const sidebar = (
-    <div className="flex h-full flex-col">
-      <div className={`flex items-center gap-2.5 px-5 py-5 ${isOwner ? 'owner-brand' : ''}`}>
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white">
-          <Icon name="paw" className="h-5 w-5" />
-        </div>
+    <div className="app-sidebar-inner">
+      <Link to="/dashboard" className="app-brand" onClick={() => setOpen(false)}>
+        <span className="app-brand-mark">
+          <Icon name="paw" />
+        </span>
+        <span className="app-brand-copy">
+          <strong>{brand}</strong>
+          <small>{isOwner ? 'Your animal care portal' : 'Veterinary Management'}</small>
+        </span>
+      </Link>
 
-        <div className="leading-tight">
-          <p className="text-sm font-semibold">{isOwner ? 'PawCare AI' : 'Animal Care Clinic'}</p>
-          {!isOwner && <p className="text-xs text-muted">Management System</p>}
-        </div>
-      </div>
+      <div className="app-sidebar-label">WORKSPACE</div>
 
-      <nav className="flex-1 space-y-1 px-3">
-        {items.map((it) => (
-          <Link
-            key={it.to}
-            to={it.to}
-            onClick={() => setOpen(false)}
-            className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-              isOwner
-                ? `owner-nav-link ${active(it.to) ? 'owner-nav-active' : ''}`
-                : active(it.to)
-                  ? 'bg-brand-50 text-brand-700'
-                  : 'text-muted hover:bg-surface hover:text-ink'
-            }`}
-          >
-            <Icon name={it.icon} className="h-5 w-5" />
-            {it.label}
-          </Link>
+      <nav className="app-navigation">
+        {groups.map((group) => (
+          <div className="app-nav-group" key={group}>
+            <p className="app-nav-heading">{group}</p>
+            {items.filter((item) => item.group === group).map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                onClick={() => setOpen(false)}
+                aria-current={active(item.to) ? 'page' : undefined}
+                className={`app-nav-link ${active(item.to) ? 'app-nav-link-active' : ''}`}
+              >
+                <span className="app-nav-icon">
+                  <Icon name={item.icon} />
+                </span>
+                <span>{item.label}</span>
+                {active(item.to) && <span className="app-nav-indicator" />}
+              </Link>
+            ))}
+          </div>
         ))}
       </nav>
 
-      <div className="border-t border-line p-4">
-        <div className="mb-3 flex items-center gap-3">
-          <div className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold ${isOwner ? 'owner-avatar' : 'bg-brand-100 text-brand-700'}`}>
-            {user.name.replace('Dr. ', '').slice(0, 1)}
-          </div>
-
-          <div className="min-w-0 leading-tight">
-            <p className="truncate text-sm font-medium">{user.name}</p>
-            <p className={`text-xs ${isOwner ? 'owner-role' : 'text-muted'}`}>{ROLE_LABEL[user.role]}</p>
+      <div className="app-sidebar-bottom">
+        <div className="app-sidebar-help">
+          <span className="app-help-icon">
+            <Icon name="heart" />
+          </span>
+          <div>
+            <strong>Animal care, simplified</strong>
+            <small>Manage every visit in one place</small>
           </div>
         </div>
 
-        <button
-          onClick={logout}
-          className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm ${isOwner ? 'owner-signout' : 'text-muted hover:bg-surface hover:text-ink'}`}
-        >
-          <Icon name="logout" className="h-4 w-4" />
-          Sign out
-        </button>
+        <div className="app-user-panel">
+          <div className="app-user-avatar">{initials}</div>
+          <div className="app-user-details">
+            <strong>{user?.name || 'User'}</strong>
+            <small>{ROLE_LABEL[role] || 'User'}</small>
+          </div>
+          <button
+            onClick={logout}
+            className="app-logout-button"
+            aria-label="Sign out"
+            title="Sign out"
+          >
+            <Icon name="logout" />
+          </button>
+        </div>
       </div>
     </div>
   )
 
   return (
-    <div className={`min-h-full lg:pl-64 ${isOwner ? 'owner-layout' : ''}`}>
-      <aside className={`fixed inset-y-0 left-0 z-30 hidden w-64 border-r lg:block ${isOwner ? 'owner-sidebar' : 'border-line bg-white'}`}>
+    <div className={`app-shell ${isOwner ? 'owner-layout' : ''}`}>
+      <aside className="app-sidebar">
         {sidebar}
       </aside>
 
       {open && (
-        <div
-          className="fixed inset-0 z-40 lg:hidden"
-          onClick={() => setOpen(false)}
-        >
-          <div className="absolute inset-0 bg-ink/40" />
-
+        <div className="app-mobile-overlay" onClick={() => setOpen(false)}>
           <aside
-            className={`absolute inset-y-0 left-0 w-64 shadow-xl ${isOwner ? 'owner-sidebar' : 'bg-white'}`}
-            onClick={(e) => e.stopPropagation()}
+            className="app-sidebar app-mobile-sidebar"
+            onClick={(event) => event.stopPropagation()}
           >
             {sidebar}
           </aside>
         </div>
       )}
 
-      <header className={`app-topbar sticky top-0 z-20 flex items-center gap-3 border-b px-4 py-3 lg:hidden ${isOwner ? 'owner-mobile-header' : 'border-line bg-white'}`}>
-        <button
-          onClick={() => setOpen(true)}
-          className={`rounded-md p-1.5 ${isOwner ? 'owner-mobile-menu' : 'text-muted hover:bg-surface'}`}
-          aria-label="Open menu"
-        >
-          <Icon name="menu" />
-        </button>
+      <div className="app-main-area">
+        <header className="app-header">
+          <div className="app-header-left">
+            <button
+              className="app-mobile-menu"
+              onClick={() => setOpen(true)}
+              aria-label="Open navigation"
+            >
+              <Icon name="menu" />
+            </button>
 
-        <span className="text-sm font-semibold">{isOwner ? 'PawCare AI' : 'Animal Care Clinic'}</span>
-      </header>
+            <div>
+              <p className="app-header-eyebrow">
+                {isOwner ? 'ANIMAL CARE PORTAL' : 'CLINIC WORKSPACE'}
+              </p>
+              <h1 className="app-header-title">
+                {currentPage?.label || 'Dashboard'}
+              </h1>
+            </div>
+          </div>
 
-      <main className={`mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${isOwner ? 'owner-main' : ''}`}>
-        {children}
-      </main>
+          <div className="app-header-right">
+            <div className="app-header-status">
+              <span className="app-status-dot" />
+              <span>{isOwner ? 'Account active' : 'Workspace active'}</span>
+            </div>
+
+            <div className="app-header-profile">
+              <div className="app-header-avatar">{initials}</div>
+              <div>
+                <strong>{user?.name || 'User'}</strong>
+                <small>{ROLE_LABEL[role] || 'User'}</small>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main className="app-content">
+          {children}
+        </main>
+
+        <footer className="app-footer">
+          <span>© {new Date().getFullYear()} PawCare AI</span>
+          <span>Veterinary Practice Management System</span>
+        </footer>
+      </div>
     </div>
   )
 }

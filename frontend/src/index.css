@@ -678,3 +678,554 @@ body { color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoo
 
 /* Let grid children shrink so wide tables scroll inside their card on phones. */
 main .grid > * { min-width: 0; }
+
+/* =========================================
+   PAWCARE AI — APPLICATION DESIGN SYSTEM
+========================================= */
+
+.app-shell {
+  min-height: 100%;
+  color: #1c302c;
+}
+
+.app-sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 30;
+  width: 258px;
+  border-right: 1px solid #e4ece7;
+  background: #fff;
+}
+
+.app-sidebar-inner {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  padding: 20px 15px 14px;
+}
+
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 4px 7px 23px;
+  color: #153e37;
+  text-decoration: none;
+}
+
+.app-brand-mark {
+  display: grid;
+  width: 43px;
+  height: 43px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 13px;
+  color: white;
+  background: #167b68;
+  box-shadow: 0 5px 13px rgba(22, 123, 104, .2);
+}
+
+.app-brand-mark svg {
+  width: 23px;
+  height: 23px;
+}
+
+.app-brand-copy {
+  display: grid;
+  gap: 3px;
+}
+
+.app-brand-copy strong {
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -.5px;
+}
+
+.app-brand-copy small {
+  color: #84938d;
+  font-size: 10px;
+  font-weight: 550;
+}
+
+.app-sidebar-label {
+  padding: 13px 10px 8px;
+  color: #9aa9a2;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+}
+
+.app-navigation {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 2px 12px;
+}
+
+.app-nav-group {
+  margin-bottom: 12px;
+}
+
+.app-nav-heading {
+  margin: 0;
+  padding: 11px 10px 6px;
+  color: #9aa9a2;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .65px;
+  text-transform: uppercase;
+}
+
+.app-nav-link {
+  position: relative;
+  display: flex;
+  min-height: 43px;
+  align-items: center;
+  gap: 11px;
+  margin: 3px 0;
+  padding: 0 11px;
+  border-radius: 9px;
+  color: #687b73;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background .18s, color .18s, transform .18s;
+}
+
+.app-nav-link:hover {
+  color: #176b5b;
+  background: #f1f8f4;
+  transform: translateX(2px);
+}
+
+.app-nav-link-active {
+  color: #126b5a;
+  background: #eaf5f0;
+  font-weight: 750;
+}
+
+.app-nav-link-active:hover {
+  color: #126b5a;
+  background: #eaf5f0;
+}
+
+.app-nav-icon {
+  display: grid;
+  width: 23px;
+  height: 23px;
+  flex: 0 0 auto;
+  place-items: center;
+}
+
+.app-nav-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.app-nav-indicator {
+  width: 5px;
+  height: 5px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: #168270;
+}
+
+.app-sidebar-bottom {
+  padding-top: 12px;
+  border-top: 1px solid #edf1ee;
+}
+
+.app-sidebar-help {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 11px 9px;
+  border: 1px solid #e8f0eb;
+  border-radius: 11px;
+  background: #f7faf8;
+}
+
+.app-help-icon {
+  display: grid;
+  width: 31px;
+  height: 31px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 9px;
+  color: #168270;
+  background: #e4f2eb;
+}
+
+.app-help-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.app-sidebar-help div {
+  display: grid;
+  gap: 3px;
+}
+
+.app-sidebar-help strong {
+  color: #36544a;
+  font-size: 10px;
+}
+
+.app-sidebar-help small {
+  color: #87958e;
+  font-size: 9px;
+}
+
+.app-user-panel {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 4px 3px;
+}
+
+.app-user-avatar,
+.app-header-avatar {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  color: #176b5b;
+  background: #e2f1e9;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.app-user-details {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+}
+
+.app-user-details strong,
+.app-header-profile strong {
+  overflow: hidden;
+  color: #30463e;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-user-details small,
+.app-header-profile small {
+  color: #8b9992;
+  font-size: 10px;
+}
+
+.app-logout-button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  color: #8a9991;
+  background: transparent;
+  cursor: pointer;
+}
+
+.app-logout-button:hover {
+  color: #b34e4e;
+  background: #fff0ef;
+}
+
+.app-logout-button svg {
+  width: 17px;
+  height: 17px;
+}
+
+.app-main-area {
+  min-height: 100vh;
+  margin-left: 258px;
+}
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  min-height: 76px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 12px 34px;
+  border-bottom: 1px solid #e6ede8;
+  background: rgba(255, 255, 255, .94);
+  backdrop-filter: blur(14px);
+}
+
+.app-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.app-header-eyebrow {
+  margin: 0 0 3px;
+  color: #91a097;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 1.1px;
+}
+
+.app-header-title {
+  margin: 0;
+  color: #203b33;
+  font-size: 19px;
+  font-weight: 750;
+  letter-spacing: -.5px;
+}
+
+.app-header-right {
+  display: flex;
+  align-items: center;
+  gap: 25px;
+}
+
+.app-header-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #73877c;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.app-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #37a77e;
+  box-shadow: 0 0 0 3px #e4f4eb;
+}
+
+.app-header-profile {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.app-header-profile > div:last-child {
+  display: grid;
+  gap: 3px;
+}
+
+.app-content {
+  width: 100%;
+  max-width: 1600px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: 29px 34px 40px;
+}
+
+.app-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 34px;
+  border-top: 1px solid #e5ece7;
+  color: #91a097;
+  font-size: 10px;
+}
+
+.app-mobile-menu {
+  display: none;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid #e4ece7;
+  border-radius: 9px;
+  color: #426258;
+  background: white;
+  cursor: pointer;
+}
+
+.app-mobile-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(14, 35, 29, .42);
+}
+
+.app-mobile-sidebar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(290px, 86vw);
+  box-shadow: 12px 0 35px rgba(15, 40, 30, .15);
+}
+
+@media (max-width: 1023px) {
+  .app-sidebar:not(.app-mobile-sidebar) {
+    display: none;
+  }
+
+  .app-main-area {
+    margin-left: 0;
+  }
+
+  .app-mobile-menu {
+    display: grid;
+  }
+
+  .app-header {
+    min-height: 68px;
+    padding: 10px 22px;
+  }
+
+  .app-content {
+    padding: 24px 22px 34px;
+  }
+
+  .app-footer {
+    padding: 14px 22px;
+  }
+}
+
+@media (max-width: 600px) {
+  .app-header {
+    padding: 10px 14px;
+  }
+
+  .app-header-status {
+    display: none;
+  }
+
+  .app-header-profile > div:last-child {
+    display: none;
+  }
+
+  .app-content {
+    padding: 19px 14px 28px;
+  }
+
+  .app-footer {
+    flex-direction: column;
+    padding: 13px 14px;
+  }
+
+  .app-header-title {
+    font-size: 16px;
+  }
+}
+
+/* Owner portal keeps its separate dark navigation identity. */
+.owner-layout .app-sidebar {
+  border-color: #1d5553;
+  background: #103f3d;
+}
+
+.owner-layout .app-brand {
+  color: #fffaf3;
+}
+
+.owner-layout .app-brand-mark {
+  color: #103f3d;
+  background: #e8a55d;
+}
+
+.owner-layout .app-brand-copy small,
+.owner-layout .app-sidebar-label,
+.owner-layout .app-nav-heading {
+  color: #9ebbb0;
+}
+
+.owner-layout .app-nav-link {
+  color: #c6d5d0;
+}
+
+.owner-layout .app-nav-link:hover {
+  color: white;
+  background: rgba(255,255,255,.07);
+}
+
+.owner-layout .app-nav-link-active,
+.owner-layout .app-nav-link-active:hover {
+  color: white;
+  background: #1b5b59;
+}
+
+.owner-layout .app-nav-indicator {
+  background: #e8a55d;
+}
+
+.owner-layout .app-sidebar-bottom {
+  border-color: #285d57;
+}
+
+.owner-layout .app-sidebar-help {
+  border-color: #285d57;
+  background: rgba(255,255,255,.06);
+}
+
+.owner-layout .app-sidebar-help strong {
+  color: #f4e9d8;
+}
+
+.owner-layout .app-sidebar-help small {
+  color: #b7c8c2;
+}
+
+.owner-layout .app-help-icon {
+  color: #103f3d;
+  background: #e8a55d;
+}
+
+.owner-layout .app-user-avatar,
+.owner-layout .app-header-avatar {
+  color: #103f3d;
+  background: #e8a55d;
+}
+
+.owner-layout .app-user-details strong {
+  color: #fffaf3;
+}
+
+.owner-layout .app-user-details small {
+  color: #b7c8c2;
+}
+
+.owner-layout .app-logout-button {
+  color: #c6d5d0;
+}
+
+.owner-layout .app-logout-button:hover {
+  color: white;
+  background: rgba(255,255,255,.1);
+}
+
+.owner-layout .app-header {
+  border-color: #1d5553;
+  background: rgba(16, 63, 61, .96);
+}
+
+.owner-layout .app-header-eyebrow {
+  color: #a8c4b8;
+}
+
+.owner-layout .app-header-title,
+.owner-layout .app-header-profile strong {
+  color: #fffaf3;
+}
+
+.owner-layout .app-header-profile small,
+.owner-layout .app-header-status {
+  color: #c6d5d0;
+}
+
+.owner-layout .app-mobile-menu {
+  border-color: #376b61;
+  color: #e8a55d;
+  background: #174b45;
+}
+
+.owner-layout .app-footer {
+  border-color: #dce8df;
+}
